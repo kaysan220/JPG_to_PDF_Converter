@@ -1,0 +1,153 @@
+package com.kn.jpgtopdf.ui
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.ImageListOps
+import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
+
+data class SessionState(
+    val images: List<ImageItem> = emptyList(),
+    val isLoading: Boolean = false
+)
+
+/**
+ * Session shared by all screens, scoped to the nav graph:
+ * `by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }`.
+ *
+ * The image list (URI + metadata, never bitmaps) is mirrored into [SavedStateHandle]
+ * on every change and restored when the ViewModel is recreated after process death.
+ */
+class SessionViewModel(
+    private val savedStateHandle: SavedStateHandle,
+    private val loadImages: LoadImagesUseCase
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(
+        SessionState(images = savedStateHandle.get<String>(KEY_IMAGES)?.let(ImageItemsCodec::decode).orEmpty())
+    )
+    val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    // Number of addImages calls still running; only touched on the main thread.
+    private var activeLoads = 0
+
+    /** Reads metadata for [uris] and appends the images to the session, in picker order. */
+    fun addImages(uris: List<String>, isTemp: Boolean) {
+        if (uris.isEmpty()) return
+        activeLoads++
+        _state.update { it.copy(isLoading = true) }
+        viewModelScope.launch {
+            try {
+                val items = loadImages(uris, isTemp)
+                updateImages { ImageListOps.add(it, items) }
+            } finally {
+                activeLoads--
+                _state.update { it.copy(isLoading = activeLoads > 0) }
+            }
+        }
+    }
+
+    private fun updateImages(transform: (List<ImageItem>) -> List<ImageItem>) {
+        val newState = _state.updateAndGet { it.copy(images = transform(it.images)) }
+        savedStateHandle[KEY_IMAGES] = ImageItemsCodec.encode(newState.images)
+    }
+
+    private companion object {
+        const val KEY_IMAGES = "session_images"
+    }
+}
+
+/**
+ * Manual, dependency-free serialization of the image list for [SavedStateHandle].
+ *
+ * Every field is written as a token: `~` for null, otherwise `<length>:<text>`.
+ * Length prefixes make the format safe for any character in URIs or file names.
+ * The string starts with a format version; unknown versions or corrupt data decode
+ * to an empty list instead of crashing.
+ */
+internal object ImageItemsCodec {
+
+    private const val VERSION = "1"
+    private const val NULL_TOKEN = '~'
+    private const val FIELDS_PER_ITEM = 12
+
+    fun encode(items: List<ImageItem>): String = buildString {
+        writeToken(VERSION)
+        for (item in items) {
+            writeToken(item.id)
+            writeToken(item.uri)
+            writeToken(item.displayName)
+            writeToken(item.dateTaken?.toString())
+            writeToken(item.widthPx.toString())
+            writeToken(item.heightPx.toString())
+            writeToken(item.sizeBytes?.toString())
+            writeToken(item.mimeType)
+            writeToken(item.exifRotation.toString())
+            writeToken(item.userRotation.toString())
+            writeToken(item.isValid.toString())
+            writeToken(item.isTempFile.toString())
+        }
+    }
+
+    fun decode(data: String): List<ImageItem> = try {
+        val tokens = readTokens(data)
+        if (tokens.firstOrNull() != VERSION || (tokens.size - 1) % FIELDS_PER_ITEM != 0) {
+            emptyList()
+        } else {
+            tokens.drop(1).chunked(FIELDS_PER_ITEM).map { f ->
+                ImageItem(
+                    id = f[0]!!,
+                    uri = f[1]!!,
+                    displayName = f[2],
+                    dateTaken = f[3]?.toLong(),
+                    widthPx = f[4]!!.toInt(),
+                    heightPx = f[5]!!.toInt(),
+                    sizeBytes = f[6]?.toLong(),
+                    mimeType = f[7],
+                    exifRotation = f[8]!!.toInt(),
+                    userRotation = f[9]!!.toInt(),
+                    isValid = f[10]!!.toBooleanStrict(),
+                    isTempFile = f[11]!!.toBooleanStrict()
+                )
+            }
+        }
+    } catch (_: RuntimeException) {
+        // NullPointerException, NumberFormatException, IllegalArgumentException, index errors.
+        emptyList()
+    }
+
+    private fun StringBuilder.writeToken(value: String?) {
+        if (value == null) {
+            append(NULL_TOKEN)
+        } else {
+            append(value.length).append(':').append(value)
+        }
+    }
+
+    private fun readTokens(data: String): List<String?> {
+        val tokens = mutableListOf<String?>()
+        var i = 0
+        while (i < data.length) {
+            if (data[i] == NULL_TOKEN) {
+                tokens += null
+                i++
+            } else {
+                val colon = data.indexOf(':', i)
+                require(colon > i) { "Missing length prefix at $i" }
+                val length = data.substring(i, colon).toInt()
+                val end = colon + 1 + length
+                require(length >= 0 && end <= data.length) { "Token overflows data at $i" }
+                tokens += data.substring(colon + 1, end)
+                i = end
+            }
+        }
+        return tokens
+    }
+}

@@ -1,0 +1,169 @@
+package com.kn.jpgtopdf.ui
+
+import androidx.lifecycle.SavedStateHandle
+import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.repository.ImageRepository
+import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionViewModelTest {
+
+    private val dispatcher = StandardTestDispatcher()
+
+    /** Suspends until [gate] completes, so tests can observe the loading state. */
+    private class FakeImageRepository : ImageRepository {
+        var gate = CompletableDeferred(Unit)
+
+        override suspend fun loadMetadata(uris: List<String>, isTemp: Boolean): List<ImageItem> {
+            gate.await()
+            return uris.map { sampleItem(id = "", uri = it).copy(isTempFile = isTemp) }
+        }
+    }
+
+    private val repository = FakeImageRepository()
+    private var nextId = 0
+    private val useCase = LoadImagesUseCase(repository) { "id-${nextId++}" }
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun initialState_isEmptyAndNotLoading() {
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        assertEquals(SessionState(), vm.state.value)
+    }
+
+    @Test
+    fun addImages_appendsInOrder_andTogglesLoading() = runTest(dispatcher) {
+        repository.gate = CompletableDeferred()
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.isLoading)
+
+        repository.gate.complete(Unit)
+        advanceUntilIdle()
+        val state = vm.state.value
+        assertFalse(state.isLoading)
+        assertEquals(listOf("content://x/1", "content://x/2"), state.images.map { it.uri })
+        assertEquals(listOf("id-0", "id-1"), state.images.map { it.id })
+
+        vm.addImages(listOf("content://x/3"), isTemp = true)
+        advanceUntilIdle()
+        assertEquals(listOf("content://x/1", "content://x/2", "content://x/3"), vm.state.value.images.map { it.uri })
+        assertTrue(vm.state.value.images.last().isTempFile)
+    }
+
+    @Test
+    fun addImages_emptyList_doesNothing() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        vm.addImages(emptyList(), isTemp = false)
+        assertFalse(vm.state.value.isLoading)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.images.isEmpty())
+    }
+
+    @Test
+    fun overlappingLoads_stayLoadingUntilAllFinish() = runTest(dispatcher) {
+        repository.gate = CompletableDeferred()
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        vm.addImages(listOf("content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.isLoading)
+
+        repository.gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.isLoading)
+        assertEquals(2, vm.state.value.images.size)
+    }
+
+    @Test
+    fun images_surviveRecreationThroughSavedStateHandle() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = SessionViewModel(handle, useCase)
+        first.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+
+        // Simulates process death: new ViewModel, same saved state.
+        val restored = SessionViewModel(handle, useCase)
+        assertEquals(first.state.value.images, restored.state.value.images)
+        assertFalse(restored.state.value.isLoading)
+    }
+
+    // --- ImageItemsCodec ---
+
+    @Test
+    fun codec_roundTrip_keepsAllFields() {
+        val items = listOf(
+            sampleItem(id = "a", uri = "content://media/external/images/1"),
+            sampleItem(id = "b", uri = "content://x/2").copy(
+                displayName = null, dateTaken = null, sizeBytes = null, mimeType = null,
+                exifRotation = 90, userRotation = 270, isValid = false, isTempFile = true
+            )
+        )
+        assertEquals(items, ImageItemsCodec.decode(ImageItemsCodec.encode(items)))
+    }
+
+    @Test
+    fun codec_roundTrip_specialCharacters() {
+        val tricky = "~1:a:b\u001F,\"{}[]\n\t~ 日本語 😀 %20"
+        val items = listOf(sampleItem(id = tricky, uri = "content://x/$tricky").copy(displayName = tricky))
+        assertEquals(items, ImageItemsCodec.decode(ImageItemsCodec.encode(items)))
+    }
+
+    @Test
+    fun codec_emptyStringFields_differFromNull() {
+        val items = listOf(sampleItem(id = "a", uri = "content://x/1").copy(displayName = "", mimeType = ""))
+        assertEquals(items, ImageItemsCodec.decode(ImageItemsCodec.encode(items)))
+    }
+
+    @Test
+    fun codec_emptyList() {
+        assertEquals(emptyList<ImageItem>(), ImageItemsCodec.decode(ImageItemsCodec.encode(emptyList())))
+    }
+
+    @Test
+    fun codec_corruptData_decodesToEmptyList() {
+        val valid = ImageItemsCodec.encode(listOf(sampleItem(id = "a", uri = "content://x/1")))
+        assertTrue(ImageItemsCodec.decode("").isEmpty())
+        assertTrue(ImageItemsCodec.decode("garbage").isEmpty())
+        assertTrue(ImageItemsCodec.decode(valid.dropLast(3)).isEmpty())
+        assertTrue(ImageItemsCodec.decode("9" + valid.drop(1)).isEmpty()) // unknown version
+    }
+
+    private companion object {
+        fun sampleItem(id: String, uri: String) = ImageItem(
+            id = id,
+            uri = uri,
+            displayName = "photo.jpg",
+            dateTaken = 1_700_000_000_000L,
+            widthPx = 4000,
+            heightPx = 3000,
+            sizeBytes = 2_500_000L,
+            mimeType = "image/jpeg",
+            exifRotation = 0,
+            userRotation = 0,
+            isValid = true,
+            isTempFile = false
+        )
+    }
+}

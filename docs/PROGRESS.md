@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T1.3
+**Task berikutnya:** T1.4
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -25,7 +25,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T0.4 | Application, AppContainer, ViewModelFactory | ✅ |
 | T1.1 | Model ImageItem & kontrak ImageRepository | ✅ |
 | T1.2 | ImageMetadataReader & ImageRepositoryImpl | ✅ |
-| T1.3 | LoadImagesUseCase & SessionViewModel | ⬜ |
+| T1.3 | LoadImagesUseCase & SessionViewModel | ✅ |
 | T1.4 | Beranda: impor galeri & file | ⬜ |
 | T1.5 | Kamera & FileProvider | ⬜ |
 | T2.1 | Grid thumbnail | ⬜ |
@@ -58,6 +58,22 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T1.3 — LoadImagesUseCase & SessionViewModel — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 40 test, 0 gagal (`ImageListOpsTest` 17, `LoadImagesUseCaseTest` 6, `SessionViewModelTest` 10, `ImageItemTest` 6, `ExampleUnitTest` 1)
+- File baru: `domain/usecase/LoadImagesUseCase.kt`, `domain/model/ImageListOps.kt`, `ui/SessionViewModel.kt`, `test/.../domain/model/ImageListOpsTest.kt`, `test/.../domain/usecase/LoadImagesUseCaseTest.kt`, `test/.../ui/SessionViewModelTest.kt`
+- File diubah: `di/ViewModelFactory.kt`
+- Catatan:
+  - `LoadImagesUseCase(repository, newId = { UUID.randomUUID().toString() })`: `invoke(uris, isTemp)` mengisi `id` lewat `copy(id = newId())`; urutan = urutan input; input kosong tidak memanggil repository. `newId` bisa diganti di test. `java.util.UUID` bukan import Android.
+  - `ImageListOps` (object, fungsi murni, tidak memutasi input): `add(list, items, index = list.size)` (index di-*clamp*, untuk Urungkan di T2.2), `remove(list, id)`, `move(list, from, to)` (hasil: item berada di index `to`), `rotate(list, id)` (`userRotation` +90 searah jarum jam, 270 → 0; `exifRotation` tidak disentuh). Id/index tidak valid → list yang sama dikembalikan (tidak crash oleh event UI yang basi).
+  - `SessionViewModel(savedStateHandle, loadImages)`: `state: StateFlow<SessionState(images, isLoading)>`; aksi `addImages(uris, isTemp)` (list kosong diabaikan). `isLoading` memakai penghitung, jadi tetap `true` sampai semua pemuatan yang tumpang-tindih selesai.
+  - **SavedStateHandle:** setiap perubahan daftar disimpan ke key `session_images` sebagai String lewat `ImageItemsCodec` (internal, di `SessionViewModel.kt`). Format manual tanpa library: token `<panjang>:<teks>` atau `~` untuk null, diawali versi format `1`. Aman untuk karakter apa pun di URI/nama file; data rusak/versi tidak dikenal → list kosong (tidak crash). Dipulihkan di konstruktor.
+  - Use case dirakit di `ViewModelFactory` (`LoadImagesUseCase(appContainer().imageRepository)`), bukan di `AppContainer`, karena use case ringan dan tanpa state; `AppContainer` tidak diubah.
+  - **Langkah 5 (Fragment mengambil ViewModel dengan `navGraphViewModels`) belum dipasang di Fragment** karena file Fragment tidak ada di baris "File" T1.3. Dipasang di T1.4: `private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }`.
+  - **Untuk T1.4:** belum ada event satu kali "impor selesai" untuk navigasi ke Kelola; bisa ditambahkan di T1.4 (mis. `Channel` → `receiveAsFlow()`, sesuai spec 01 §1).
+  - Penandaan URI yang tidak bisa dibaca lagi setelah process death (spec 03 §8) belum dilakukan; itu bagian T6.2.
+  - Peringatan IDE "never used" untuk `addImages` dan fungsi `ImageListOps` wajar sampai T1.4/M2.
 
 ### T1.2 — ImageMetadataReader & ImageRepositoryImpl — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

@@ -3,9 +3,13 @@ package com.kn.jpgtopdf.di
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.kn.jpgtopdf.JpgToPdfApp
+import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import com.kn.jpgtopdf.ui.SessionViewModel
 
 /**
  * Single factory for every ViewModel in the app.
@@ -23,8 +27,12 @@ import com.kn.jpgtopdf.JpgToPdfApp
 object ViewModelFactory : ViewModelProvider.Factory {
 
     private val initializers = viewModelFactory {
-        // Register one initializer per ViewModel, for example:
-        // initializer { SessionViewModel(createSavedStateHandle(), appContainer().someUseCase) }
+        initializer {
+            SessionViewModel(
+                savedStateHandle = createSavedStateHandle(),
+                loadImages = LoadImagesUseCase(appContainer().imageRepository)
+            )
+        }
     }
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
