@@ -2,12 +2,12 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T0.4
+**Task berikutnya:** T1.1
 
 ## Ringkasan milestone
 | Milestone | Status |
 |---|---|
-| M0 — Inisialisasi | 🔄 |
+| M0 — Inisialisasi | ✅ |
 | M1 — Beranda & Impor | ⬜ |
 | M2 — Kelola Gambar | ⬜ |
 | M3 — Engine PDF | ⬜ |
@@ -22,7 +22,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T0.1 | Project & Gradle | ✅ |
 | T0.2 | Tema Material 3 & strings | ✅ |
 | T0.3 | Navigasi & 4 Fragment kosong | ✅ |
-| T0.4 | Application, AppContainer, ViewModelFactory | ⬜ |
+| T0.4 | Application, AppContainer, ViewModelFactory | ✅ |
 | T1.1 | Model ImageItem & kontrak ImageRepository | ⬜ |
 | T1.2 | ImageMetadataReader & ImageRepositoryImpl | ⬜ |
 | T1.3 | LoadImagesUseCase & SessionViewModel | ⬜ |
@@ -58,6 +58,20 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T0.4 — Application, AppContainer, ViewModelFactory — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: - (task tanpa unit test)
+- Uji manual (emulator API 37): APK dipasang, cold start `MainActivity` sukses dan menjadi activity teratas; buffer `logcat -b crash` kosong ✅. Perilaku tidak berubah karena `AppContainer` lazy dan belum diakses siapa pun.
+- File baru: `core/DispatcherProvider.kt`, `di/AppContainer.kt`, `di/ViewModelFactory.kt`
+- File diubah: `JpgToPdfApp.kt`
+- Catatan:
+  - `DispatcherProvider`: interface `main`/`io`/`default`; implementasi produksi `object DefaultDispatcherProvider` (`Dispatchers.Main/IO/Default`). Unit test nanti cukup membuat implementasi sendiri dengan `TestDispatcher`.
+  - `AppContainer(context)`: menyimpan `context.applicationContext` sebagai `private val appContext` (private agar Context tidak bocor ke ViewModel; repository dirakit di dalam container), dan `val dispatchers: DispatcherProvider`.
+  - `JpgToPdfApp.container` dibuat `by lazy`, sehingga baru dibuat saat ViewModel pertama memintanya.
+  - `ViewModelFactory` adalah `object : ViewModelProvider.Factory` yang meneruskan ke `viewModelFactory { initializer { ... } }` (DSL lifecycle berbasis `CreationExtras`). Di dalam `initializer`, `SavedStateHandle` diambil lewat `createSavedStateHandle()` dan container lewat ekstensi private `CreationExtras.appContainer()` (dari `APPLICATION_KEY`). Pemakaian: `by viewModels { ViewModelFactory }` atau `by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }`. ViewModel yang belum didaftarkan → `IllegalArgumentException`.
+  - **Untuk T1.3:** daftarkan `SessionViewModel` dengan menambah satu `initializer { SessionViewModel(createSavedStateHandle(), appContainer()....) }` di `ViewModelFactory.kt` (import `androidx.lifecycle.viewmodel.initializer` dan `androidx.lifecycle.createSavedStateHandle`).
+  - Peringatan IDE "never used" untuk `appContext`, `dispatchers`, dan `appContainer()` wajar; semuanya baru dipakai mulai T1.2/T1.3.
 
 ### T0.3 — Navigasi & 4 Fragment kosong — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
