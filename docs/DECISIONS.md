@@ -1,0 +1,38 @@
+# DECISIONS — Riwayat Keputusan
+
+Dokumen ini mencatat **mengapa** sesuatu diputuskan. AI tidak perlu membacanya di setiap sesi. Baca hanya jika ragu atau ingin mengubah keputusan.
+
+Perubahan terhadap baseline harus ditambahkan di bagian "Perubahan setelah baseline" beserta alasannya.
+
+## Asal dokumen
+Baseline v2.0 adalah gabungan `PERENCANAAN.md` (rencana awal) dan `Image_to_PDF_Project_Plan.md` (referensi). Kerangka arsitektur dan proses diambil dari referensi; keputusan fitur diambil dari rencana awal.
+
+## Keputusan baseline
+| # | Keputusan | Alasan |
+|---|---|---|
+| D01 | Nama **JPG to PDF Converter**, package `com.kn.jpgtopdf` | Ditetapkan pemilik proyek |
+| D02 | Nama file `JPG to PDF-yyyyMMdd-HHmmss` | Ditetapkan pemilik proyek |
+| D03 | Nomor urut 3 digit (`_001`) | Urutan file tetap benar jika gambar > 99 |
+| D04 | `PdfDocument` bawaan Android, tanpa library PDF | Ditetapkan pemilik proyek; tanpa dependency tambahan |
+| D05 | Tanpa database & riwayat ekspor; pengaturan di DataStore | Ditetapkan pemilik proyek |
+| D06 | Kontrak repository di `domain/repository` | ViewModel & Use Case bisa diuji dengan repository palsu |
+| D07 | 4 repository kecil, bukan 1 repository besar | Single Responsibility |
+| D08 | Tanpa `AppNavigator.kt` | Navigation Component sudah cukup |
+| D09 | `core/` hanya berisi `DispatcherProvider` | Menghindari folder kosong |
+| D10 | Pratinjau memakai `PdfRenderer` dari engine yang sama dengan ekspor | Pratinjau pasti sama dengan hasil; logika gambar tidak ditulis dua kali |
+| D11 | Ukuran file asli ditampilkan setelah PDF dibuat di cache, tanpa rumus estimasi | Lebih akurat |
+| D12 | Tanpa mode Stretch | Mengubah rasio gambar; tidak cocok untuk dokumen |
+| D13 | Custom grid ditunda | Preset 1/2/4 cukup untuk versi pertama |
+| D14 | F4 = 215 × 330 mm | Ukuran F4/Folio yang umum di Indonesia |
+| D15 | Sesuai Gambar: sisi terpanjang 297 mm | Ukuran dari piksel menghasilkan halaman > 1 m untuk foto besar |
+| D16 | Kualitas lewat DPI maksimum (300/150/96) | `PdfDocument` tidak menyediakan pengaturan kompresi |
+| D17 | Impor dari galeri **dan** file manager | Sebagian gambar tidak muncul di Photo Picker |
+| D18 | Putar 90°, urutkan otomatis, Bagikan, ZIP, ingat pengaturan | Sering dipakai, bukan edit foto |
+| D19 | DI manual (`AppContainer`), tanpa Hilt | Lebih sederhana, lebih sedikit sumber error build |
+| D20 | Engine PDF (M3) sebelum layar Pengaturan (M4) | Pratinjau di Pengaturan butuh engine |
+| D21 | Dokumen dipecah per topik & per milestone, 1 sesi = 1 task | AI cukup membaca bagian yang relevan; risiko bug per perubahan lebih kecil |
+
+## Perubahan setelah baseline
+| Tanggal | Perubahan | Alasan |
+|---|---|---|
+| | | |
