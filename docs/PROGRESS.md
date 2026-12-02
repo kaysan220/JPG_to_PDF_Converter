@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T1.2
+**Task berikutnya:** T1.3
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -24,7 +24,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T0.3 | Navigasi & 4 Fragment kosong | ✅ |
 | T0.4 | Application, AppContainer, ViewModelFactory | ✅ |
 | T1.1 | Model ImageItem & kontrak ImageRepository | ✅ |
-| T1.2 | ImageMetadataReader & ImageRepositoryImpl | ⬜ |
+| T1.2 | ImageMetadataReader & ImageRepositoryImpl | ✅ |
 | T1.3 | LoadImagesUseCase & SessionViewModel | ⬜ |
 | T1.4 | Beranda: impor galeri & file | ⬜ |
 | T1.5 | Kamera & FileProvider | ⬜ |
@@ -58,6 +58,21 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T1.2 — ImageMetadataReader & ImageRepositoryImpl — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: - (task tanpa unit test); `testDebugUnitTest` tetap ✅ sebagai cek regresi
+- File baru: `data/image/ImageMetadataReader.kt`, `data/repository/ImageRepositoryImpl.kt`
+- File diubah: `di/AppContainer.kt`
+- Catatan:
+  - `ImageMetadataReader(contentResolver).read(uri, isTemp): ImageItem` — blocking, tidak pernah melempar exception. Setiap langkah (query kolom, `getType`, decode bounds, EXIF) punya `try/catch` sendiri, jadi kegagalan satu langkah hanya mengosongkan field-nya.
+  - Valid jika MIME ∈ {`image/jpeg`, `image/png`, `image/webp`} **dan** `inJustDecodeBounds` memberi lebar & tinggi > 0 (spec 03 §1). Daftar MIME ada di `ImageMetadataReader.SUPPORTED_MIME_TYPES`.
+  - MIME: `ContentResolver.getType`; jika null, fallback ke `outMimeType` dari decode bounds (detail implementasi kecil, bukan dari spesifikasi).
+  - Query kolom memakai projection `null` karena document provider bisa menolak kolom yang tidak dikenal (mis. `DATE_TAKEN`); kolom yang tidak ada dibiarkan null.
+  - Tanggal: EXIF `DateTimeOriginal` (+ `OffsetTimeOriginal` jika ada, selain itu zona waktu perangkat) → `DATE_TAKEN` (ms) → `DATE_MODIFIED` (detik ×1000) → `DocumentsContract.Document.COLUMN_LAST_MODIFIED` (ms, untuk file dari document provider/file manager; ditambahkan atas permintaan pengguna).
+  - Rotasi EXIF: `ExifInterface(InputStream).rotationDegrees`; nilai di luar 0/90/180/270 dianggap 0.
+  - **Untuk T1.3:** `ImageRepositoryImpl` mengembalikan item dengan `id = ""`; `LoadImagesUseCase` wajib mengisinya dengan UUID (`copy(id = ...)`). Urutan hasil = urutan input. Berjalan di `dispatchers.io`, dengan `ensureActive()` per gambar agar bisa dibatalkan.
+  - `AppContainer.imageRepository` dibuat `by lazy`. Peringatan IDE "never used" wajar sampai T1.3.
 
 ### T1.1 — Model ImageItem & kontrak ImageRepository — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
