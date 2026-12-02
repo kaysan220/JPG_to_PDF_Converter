@@ -2,12 +2,12 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T0.1
+**Task berikutnya:** T0.2
 
 ## Ringkasan milestone
 | Milestone | Status |
 |---|---|
-| M0 — Inisialisasi | ⬜ |
+| M0 — Inisialisasi | 🔄 |
 | M1 — Beranda & Impor | ⬜ |
 | M2 — Kelola Gambar | ⬜ |
 | M3 — Engine PDF | ⬜ |
@@ -19,7 +19,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 ## Daftar task
 | Task | Judul | Status |
 |---|---|---|
-| T0.1 | Project & Gradle | ⬜ |
+| T0.1 | Project & Gradle | ✅ |
 | T0.2 | Tema Material 3 & strings | ⬜ |
 | T0.3 | Navigasi & 4 Fragment kosong | ⬜ |
 | T0.4 | Application, AppContainer, ViewModelFactory | ⬜ |
@@ -58,6 +58,22 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T0.1 — Project & Gradle — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ (hanya `ExampleUnitTest`, untuk memastikan kompilasi Kotlin jalan)
+- Versi: Android Studio template "No Activity"; AGP 9.5.3 (built-in Kotlin); Kotlin (KGP) 2.4.21; Gradle 9.9.3; compileSdk/targetSdk 37; minSdk 26; JDK/jvmTarget 17
+- Dependency (semua dari `spec/00-overview.md` §5): core-ktx 1.19.1, appcompat 1.8.0, material 1.14.0, activity-ktx 1.13.0, fragment-ktx 1.9.1, navigation 2.10.2, lifecycle 2.11.1, coroutines 1.11.0, recyclerview 1.4.0, Coil 3.6.3 (`io.coil-kt.coil3:coil`), exifinterface 1.4.2, documentfile 1.1.0, datastore-preferences 1.3.0, junit 4.13.2, coroutines-test 1.11.0, androidx.test.ext:junit 1.3.0, androidx.test:runner 1.7.0
+- File diubah: `build.gradle.kts`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, `.gitignore`, `app/src/test/.../ExampleUnitTest.kt`, `app/src/androidTest/.../ExampleInstrumentedTest.kt` (dipindah ke `com/kn/jpgtopdf`, deklarasi package diperbarui), folder kosong `app/src/main/java/com/kn/jpgtopdf`
+- Tidak diubah: `settings.gradle.kts`, `gradle.properties`, `AndroidManifest.xml` (tidak perlu perubahan; package diatur lewat `namespace`)
+- Catatan:
+  - namespace & applicationId: `com.kn.jpgtopdfconverter` → `com.kn.jpgtopdf`.
+  - AGP 9.5.3 bawaan memakai KGP 2.2.10, yang tidak bisa membaca metadata kotlin-stdlib 2.4.x dari library terbaru (error "incompatible version of Kotlin" saat compile Kotlin). Diperbaiki dengan `classpath(libs.kotlin.gradle.plugin)` 2.4.21 di `buildscript` root (cara resmi AGP 9). `assembleDebug` saja tidak mendeteksi masalah ini karena `main` belum punya source Kotlin.
+  - `espresso-core` bawaan template dihapus karena tidak ada di daftar dependency yang diizinkan; diganti `androidx.test:runner`.
+  - `viewBinding = true`; tidak ada Compose.
+  - `.gitignore`: tambah `.kotlin` (folder cache Kotlin 2.x).
+  - Nama tema masih `Theme.JPGToPDFConverter` dari template; diganti di T0.2.
+  - Build CLI butuh `JAVA_HOME`; dipakai JBR Android Studio (`C:\Program Files\Android\Android Studio\jbr`).
 
 <!--
 ### T0.1 — Project & Gradle — ✅ 2026-12-xx

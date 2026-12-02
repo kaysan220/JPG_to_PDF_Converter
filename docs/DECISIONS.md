@@ -35,4 +35,4 @@ Baseline v2.0 adalah gabungan `PERENCANAAN.md` (rencana awal) dan `Image_to_PDF_
 ## Perubahan setelah baseline
 | Tanggal | Perubahan | Alasan |
 |---|---|---|
-| | | |
+| 2026-12-02 | **D22** — Kotlin Gradle Plugin (KGP) dinaikkan ke 2.4.21 lewat `buildscript` classpath di `build.gradle.kts` root (T0.1) | Kotlin bawaan AGP 9.5.3 (KGP 2.2.10) tidak bisa membaca library yang dikompilasi dengan Kotlin 2.4 (kotlin-stdlib 2.4.x dari AndroidX/Coil terbaru), sehingga kompilasi Kotlin gagal |

@@ -1,4 +1,4 @@
-package com.kn.jpgtopdfconverter
+package com.kn.jpgtopdf
 
 import org.junit.Test
 
