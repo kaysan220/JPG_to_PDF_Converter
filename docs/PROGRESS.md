@@ -2,13 +2,13 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T1.1
+**Task berikutnya:** T1.2
 
 ## Ringkasan milestone
 | Milestone | Status |
 |---|---|
 | M0 — Inisialisasi | ✅ |
-| M1 — Beranda & Impor | ⬜ |
+| M1 — Beranda & Impor | 🔄 |
 | M2 — Kelola Gambar | ⬜ |
 | M3 — Engine PDF | ⬜ |
 | M4 — Pengaturan & Pratinjau | ⬜ |
@@ -23,7 +23,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T0.2 | Tema Material 3 & strings | ✅ |
 | T0.3 | Navigasi & 4 Fragment kosong | ✅ |
 | T0.4 | Application, AppContainer, ViewModelFactory | ✅ |
-| T1.1 | Model ImageItem & kontrak ImageRepository | ⬜ |
+| T1.1 | Model ImageItem & kontrak ImageRepository | ✅ |
 | T1.2 | ImageMetadataReader & ImageRepositoryImpl | ⬜ |
 | T1.3 | LoadImagesUseCase & SessionViewModel | ⬜ |
 | T1.4 | Beranda: impor galeri & file | ⬜ |
@@ -58,6 +58,17 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T1.1 — Model ImageItem & kontrak ImageRepository — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; `ImageItemTest` 6 test, 0 gagal
+- File baru: `domain/model/ImageItem.kt`, `domain/repository/ImageRepository.kt`, `test/.../domain/model/ImageItemTest.kt`
+- Catatan:
+  - `ImageItem` sama persis dengan `spec/01-architecture.md` §3 (termasuk `totalRotation`, `orientedWidth`, `orientedHeight`).
+  - `ImageRepository.loadMetadata(uris, isTemp)`: KDoc menegaskan urutan hasil = urutan input dan gambar gagal dibaca dikembalikan dengan `isValid = false` (bukan exception), sesuai langkah T1.2.
+  - Test mencakup: tanpa rotasi, penjumlahan EXIF + user, wrap di 360, dimensi tetap di 0/180, tertukar di 90/270, gambar persegi.
+  - Tidak ada import Android di `domain/` (dicek dengan grep).
+  - Peringatan IDE "never used" untuk `ImageRepository` wajar; dipakai mulai T1.2.
 
 ### T0.4 — Application, AppContainer, ViewModelFactory — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
