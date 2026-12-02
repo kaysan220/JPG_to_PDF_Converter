@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<navigation xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/nav_graph"
+    app:startDestination="@id/homeFragment">
+
+    <fragment
+        android:id="@+id/homeFragment"
+        android:name="com.kn.jpgtopdf.ui.home.HomeFragment"
+        android:label="@string/title_home">
+        <action
+            android:id="@+id/action_home_to_manage"
+            app:destination="@id/manageFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/manageFragment"
+        android:name="com.kn.jpgtopdf.ui.manage.ManageFragment"
+        android:label="@string/title_manage">
+        <action
+            android:id="@+id/action_manage_to_settings"
+            app:destination="@id/settingsFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/settingsFragment"
+        android:name="com.kn.jpgtopdf.ui.settings.SettingsFragment"
+        android:label="@string/title_settings">
+        <action
+            android:id="@+id/action_settings_to_export"
+            app:destination="@id/exportFragment" />
+    </fragment>
+
+    <fragment
+        android:id="@+id/exportFragment"
+        android:name="com.kn.jpgtopdf.ui.export.ExportFragment"
+        android:label="@string/title_export" />
+
+</navigation>

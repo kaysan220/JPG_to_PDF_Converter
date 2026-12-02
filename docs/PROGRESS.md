@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T0.3
+**Task berikutnya:** T0.4
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -21,7 +21,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 |---|---|---|
 | T0.1 | Project & Gradle | ✅ |
 | T0.2 | Tema Material 3 & strings | ✅ |
-| T0.3 | Navigasi & 4 Fragment kosong | ⬜ |
+| T0.3 | Navigasi & 4 Fragment kosong | ✅ |
 | T0.4 | Application, AppContainer, ViewModelFactory | ⬜ |
 | T1.1 | Model ImageItem & kontrak ImageRepository | ⬜ |
 | T1.2 | ImageMetadataReader & ImageRepositoryImpl | ⬜ |
@@ -58,6 +58,25 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T0.3 — Navigasi & 4 Fragment kosong — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: - (task tanpa unit test)
+- Uji manual (emulator API 37, Dynamic Color aktif): Beranda → Kelola → Pengaturan → Ekspor lewat tombol "Lanjut" ✅; kembali lewat tombol Up toolbar dan Back sistem ✅; rotasi potret↔lanskap di Ekspor dan Pengaturan tidak crash, back stack & judul tetap ✅; buffer `logcat -b crash` kosong ✅
+- File baru: `MainActivity.kt`, `ui/home/HomeFragment.kt`, `ui/manage/ManageFragment.kt`, `ui/settings/SettingsFragment.kt`, `ui/export/ExportFragment.kt`, `res/layout/activity_main.xml`, `res/layout/fragment_{home,manage,settings,export}.xml`, `res/navigation/nav_graph.xml`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `AndroidManifest.xml`: mendaftarkan `MainActivity` sebagai launcher; tanpa ini aplikasi tidak punya layar.
+  - `res/values/strings.xml`: tambah `action_next` ("Lanjut") karena `spec/04-ui.md` §1 melarang teks hardcode di layout. String ini bisa dipakai lagi untuk tombol Lanjut permanen di M2.
+- Catatan:
+  - `nav_graph.xml`: `homeFragment` (start) → `manageFragment` → `settingsFragment` → `exportFragment`, dengan action `action_home_to_manage`, `action_manage_to_settings`, `action_settings_to_export`. Label tujuan = `title_*`, dipakai sebagai judul toolbar.
+  - `MainActivity`: `MaterialToolbar` dipasang dengan `setSupportActionBar` + `setupActionBarWithNavController`; Up ditangani di `onSupportNavigateUp`. Beranda adalah top-level (tanpa tombol Up). Karena memakai ActionBar, Fragment nanti bisa menambah menu (mis. Urutkan di T2.4) lewat `MenuProvider`.
+  - **Edge-to-edge:** targetSdk 37 memaksa edge-to-edge di API 35+, sehingga toolbar tertimpa status bar jika insets tidak ditangani. `MainActivity` memanggil `enableEdgeToEdge()` (perilaku sama di API 26–34) dan memberi padding dari insets `systemBars | displayCutout`: atas/kiri/kanan ke `app_bar`, bawah/kiri/kanan ke `nav_host_fragment`. Insets di-consume di sini, sehingga Fragment tidak menerimanya. Terverifikasi: toolbar mulai di bawah status bar, konten berakhir di atas navigation bar.
+  - **Perlu diperhatikan nanti:** insets keyboard (IME) belum ditangani. Di API 35+ `adjustResize` tidak lagi mengecilkan jendela edge-to-edge, jadi saat input teks ditambahkan (input mm kustom di T4.1, nama file di T5.2) bagian bawah layar perlu memperhitungkan `WindowInsetsCompat.Type.ime()`.
+  - Fragment memakai `Fragment(R.layout.x)` + `XBinding.bind(view)` di `onViewCreated`; `_binding = null` di `onDestroyView`.
+  - Tombol "Lanjut" sementara hanya ada di Beranda, Kelola, Pengaturan. Ekspor adalah layar terakhir, jadi tanpa tombol Lanjut. Binding di `ExportFragment` belum dipakai (peringatan IDE "never used") sampai M5.
+  - Tombol Lanjut mengecek `currentDestination` sebelum `navigate()` agar ketukan ganda tidak memicu `IllegalArgumentException`.
+  - Root `activity_main` memakai `LinearLayout` (bukan `CoordinatorLayout`) karena belum ada konten yang di-scroll; efek *lift on scroll* AppBar bisa ditinjau di M6.
+  - **Verifikasi visual T0.2 (tertunda):** mode terang & gelap dicek di emulator API 37 dan tampil benar (latar, teks toolbar, tombol, ikon status bar menyesuaikan). Karena API 37 memakai Dynamic Color, palet statis aplikasi (API 26–30) belum dicek visual; dapat dicek di emulator API ≤ 30 (mis. di T6.3).
 
 ### T0.2 — Tema Material 3 & strings — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL (`JpgToPdfApp` terkompilasi; source Kotlin `main` pertama, sekaligus membuktikan D22 bekerja)

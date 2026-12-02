@@ -6,4 +6,7 @@
     <string name="title_manage">Kelola Gambar</string>
     <string name="title_settings">Pengaturan PDF</string>
     <string name="title_export">Ekspor</string>
+
+    <!-- Actions -->
+    <string name="action_next">Lanjut</string>
 </resources>
