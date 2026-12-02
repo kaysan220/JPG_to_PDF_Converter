@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">JPG to PDF Converter</string>
+
+    <!-- Screen titles -->
+    <string name="title_home">Beranda</string>
+    <string name="title_manage">Kelola Gambar</string>
+    <string name="title_settings">Pengaturan PDF</string>
+    <string name="title_export">Ekspor</string>
 </resources>

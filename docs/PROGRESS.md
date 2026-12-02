@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T0.2
+**Task berikutnya:** T0.3
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -20,7 +20,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | Task | Judul | Status |
 |---|---|---|
 | T0.1 | Project & Gradle | ✅ |
-| T0.2 | Tema Material 3 & strings | ⬜ |
+| T0.2 | Tema Material 3 & strings | ✅ |
 | T0.3 | Navigasi & 4 Fragment kosong | ⬜ |
 | T0.4 | Application, AppContainer, ViewModelFactory | ⬜ |
 | T1.1 | Model ImageItem & kontrak ImageRepository | ⬜ |
@@ -58,6 +58,20 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T0.2 — Tema Material 3 & strings — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL (`JpgToPdfApp` terkompilasi; source Kotlin `main` pertama, sekaligus membuktikan D22 bekerja)
+- Test: - (task tanpa unit test)
+- File diubah: `res/values/colors.xml`, `res/values/themes.xml`, `res/values/strings.xml`, `res/values-night/themes.xml`, `AndroidManifest.xml`
+- File baru: `res/values/dimens.xml`, `res/values-night/colors.xml`, `JpgToPdfApp.kt`
+- Catatan:
+  - Tema `Theme.JpgToPdf` ← `Base.Theme.JpgToPdf` ← `Theme.Material3.DayNight.NoActionBar`. Pemetaan peran warna M3 hanya di `Base.Theme.JpgToPdf` (values/); nilai light di `values/colors.xml`, dark di `values-night/colors.xml` dengan nama sama (`md_theme_*`). `values-night/themes.xml` hanya mengatur ikon status/navigation bar terang.
+  - Palet: tonal palette M3 dari seed biru (primary light `#415F91`, dark `#AAC7FF`).
+  - Warna template lama (`purple_*`, `teal_*`, `black`, `white`) dan tema `Theme.JPGToPDFConverter` dihapus; hanya dipakai tema lama.
+  - `JpgToPdfApp` memanggil `DynamicColors.applyToActivitiesIfAvailable(this)`; didaftarkan di manifest (`android:name`).
+  - `strings.xml`: `app_name` + `title_home` (Beranda), `title_manage` (Kelola Gambar), `title_settings` (Pengaturan PDF), `title_export` (Ekspor).
+  - `dimens.xml`: skala spasi dasar `spacing_small/medium/large` (8/16/24dp).
+  - **Belum diverifikasi visual:** "tampil benar di mode terang & gelap" belum bisa dicek karena belum ada Activity (dibuat di T0.3). Cek visual dilakukan di T0.3.
 
 ### T0.1 — Project & Gradle — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
