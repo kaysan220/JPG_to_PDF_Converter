@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T1.4
+**Task berikutnya:** T1.5
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -26,7 +26,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T1.1 | Model ImageItem & kontrak ImageRepository | ✅ |
 | T1.2 | ImageMetadataReader & ImageRepositoryImpl | ✅ |
 | T1.3 | LoadImagesUseCase & SessionViewModel | ✅ |
-| T1.4 | Beranda: impor galeri & file | ⬜ |
+| T1.4 | Beranda: impor galeri & file | ✅ |
 | T1.5 | Kamera & FileProvider | ⬜ |
 | T2.1 | Grid thumbnail | ⬜ |
 | T2.2 | Hapus & tambah gambar | ⬜ |
@@ -58,6 +58,32 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T1.4 — Beranda: impor galeri & file — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 44 test, 0 gagal (`SessionViewModelTest` kini 14: +4 untuk event)
+- Uji manual (emulator API 37, 3 PNG uji dibuat dengan `screencap` di `/sdcard/Pictures/test_{1,2,3}.png`, dibiarkan untuk task berikutnya):
+  - Galeri (Photo Picker): batal → tetap di Beranda ✅; pilih 1 gambar → otomatis ke Kelola ✅
+  - Kembali ke Beranda: sesi tetap, tombol "Lanjutkan (1 gambar)" muncul, tidak ada navigasi ganda dari event basi ✅
+  - File (DocumentsUI): pilih 3 gambar sekaligus → ke Kelola; kembali → "Lanjutkan (4 gambar)" ✅; batal → tetap di Beranda ✅
+  - Tombol Lanjutkan → Kelola ✅; buffer `logcat -b crash` kosong ✅
+- File baru: `domain/model/SupportedImageFormats.kt`
+- File diubah: `ui/home/HomeFragment.kt`, `res/layout/fragment_home.xml`, `res/values/strings.xml`, `ui/SessionViewModel.kt` (diizinkan pengguna), `data/image/ImageMetadataReader.kt` (pindah daftar MIME, diminta pengguna), `test/.../ui/SessionViewModelTest.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `res/values/dimens.xml`: tambah `home_illustration_size` (144dp); spec 04 §1 melarang ukuran hardcode di layout.
+  - `SessionViewModelTest.kt`: test untuk event baru di `SessionViewModel`.
+- `ViewModelFactory.kt` tidak perlu diubah.
+- Catatan:
+  - **Event satu kali:** `sealed interface SessionEvent { ImportFinished(addedCount) }`, `SessionViewModel.events: Flow<SessionEvent>` dari `Channel(BUFFERED).receiveAsFlow()`. Dikirim **sekali per gelombang impor**: saat semua `addImages` yang tumpang-tindih selesai (`activeLoads == 0`) dan ada ≥ 1 gambar masuk. Dengan begitu tidak ada event sisa di buffer yang bisa memicu navigasi tak terduga saat pengguna kembali ke Beranda. Event yang terjadi saat view tidak STARTED (mis. rotasi) menunggu di buffer, tidak hilang.
+  - **Untuk M2 (T2.2, tambah gambar dari Kelola):** `addImages` dari Kelola juga mengirim `ImportFinished`. Karena `receiveAsFlow` hanya mengirim ke satu kolektor, `ManageFragment` sebaiknya ikut meng-collect `events` (dan mengabaikan `ImportFinished`) agar event tidak tertinggal di buffer lalu diterima Beranda.
+  - `HomeFragment`: `session` lewat `navGraphViewModels(R.id.nav_graph) { ViewModelFactory }` (langkah 5 T1.3 kini terpasang). State & event di-collect dalam `repeatOnLifecycle(STARTED)`.
+  - Pilihan sumber impor memakai `PopupMenu` (item dibuat di kode dari `strings.xml`), jadi tidak perlu file `res/menu` baru. Spec 04 mengizinkan "bottom sheet/menu".
+  - Galeri: `PickMultipleVisualMedia(maxItems)` + `ImageOnly`. `maxItems` = `MediaStore.getPickImagesMaxLimit()` jika API 33+ atau API 30–32 dengan SDK extension R ≥ 2 (cek yang sama dengan contract AndroidX), selain itu 100; minimal 2 karena contract menolak ≤ 1.
+  - File: `OpenMultipleDocuments` dengan MIME dari `domain/model/SupportedImageFormats.MIME_TYPES`. Atas permintaan pengguna, daftar MIME dipindah dari `ImageMetadataReader.SUPPORTED_MIME_TYPES` ke `SupportedImageFormats` (object murni Kotlin, `MIME_TYPES` + `isSupported(mime)`), sehingga `HomeFragment` dan `ImageMetadataReader` sama-sama memakai domain: satu sumber kebenaran, dan UI tidak mengimpor dari `data/`.
+  - `takePersistableUriPermission(READ)` dicoba untuk tiap URI di `try/catch (SecurityException)`; gagal → akses hanya selama sesi.
+  - Saat `isLoading`: `CircularProgressIndicator` tampil, tombol Impor nonaktif, tombol Lanjutkan disembunyikan.
+  - Tombol Ambil Foto tampil nonaktif sampai T1.5. Tombol sementara "Lanjut" dari T0.3 dihapus dari Beranda (`action_next` tetap dipakai layar lain).
+  - Ilustrasi sementara memakai `@drawable/ic_launcher_foreground` (dekoratif, `importantForAccessibility="no"`); ilustrasi khusus bisa dibuat di T6.3.
 
 ### T1.3 — LoadImagesUseCase & SessionViewModel — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

@@ -9,4 +9,14 @@
 
     <!-- Actions -->
     <string name="action_next">Lanjut</string>
+
+    <!-- Home -->
+    <string name="home_headline">Ubah gambar menjadi PDF</string>
+    <string name="home_description">Impor gambar dari galeri atau file, atur urutannya, lalu simpan sebagai PDF.</string>
+    <string name="action_import_images">Impor Gambar</string>
+    <string name="action_take_photo">Ambil Foto</string>
+    <string name="import_source_gallery">Galeri</string>
+    <string name="import_source_file">File</string>
+    <string name="action_continue_session">Lanjutkan (%1$d gambar)</string>
+    <string name="home_loading">Membaca gambar…</string>
 </resources>

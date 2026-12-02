@@ -7,6 +7,10 @@ import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -107,6 +111,62 @@ class SessionViewModelTest {
         val restored = SessionViewModel(handle, useCase)
         assertEquals(first.state.value.images, restored.state.value.images)
         assertFalse(restored.state.value.isLoading)
+    }
+
+    // --- One-time events ---
+
+    private fun TestScope.collectEvents(vm: SessionViewModel): MutableList<SessionEvent> {
+        val events = mutableListOf<SessionEvent>()
+        // Unconfined: advanceUntilIdle() does not run backgroundScope tasks on its own.
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.toList(events) }
+        return events
+    }
+
+    @Test
+    fun addImages_emitsImportFinishedOnce() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val events = collectEvents(vm)
+
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        assertEquals(listOf(SessionEvent.ImportFinished(2)), events)
+    }
+
+    @Test
+    fun overlappingLoads_emitSingleEventWithTotal() = runTest(dispatcher) {
+        repository.gate = CompletableDeferred()
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val events = collectEvents(vm)
+
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        vm.addImages(listOf("content://x/2", "content://x/3"), isTemp = false)
+        advanceUntilIdle()
+        assertTrue(events.isEmpty())
+
+        repository.gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(SessionEvent.ImportFinished(3)), events)
+    }
+
+    @Test
+    fun emptyInput_emitsNoEvent() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val events = collectEvents(vm)
+        vm.addImages(emptyList(), isTemp = false)
+        advanceUntilIdle()
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun event_isBufferedUntilCollected() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        advanceUntilIdle()
+
+        // Simulates the view coming back to STARTED after the import finished.
+        val events = collectEvents(vm)
+        advanceUntilIdle()
+        assertEquals(listOf(SessionEvent.ImportFinished(1)), events)
     }
 
     // --- ImageItemsCodec ---

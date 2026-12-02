@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.SupportedImageFormats
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -35,7 +36,7 @@ class ImageMetadataReader(private val contentResolver: ContentResolver) {
 
         val width = bounds?.width ?: 0
         val height = bounds?.height ?: 0
-        val isValid = mimeType in SUPPORTED_MIME_TYPES && width > 0 && height > 0
+        val isValid = SupportedImageFormats.isSupported(mimeType) && width > 0 && height > 0
 
         return ImageItem(
             id = "",
@@ -157,7 +158,6 @@ class ImageMetadataReader(private val contentResolver: ContentResolver) {
     private data class Exif(val rotation: Int, val dateTimeOriginal: Long?)
 
     companion object {
-        val SUPPORTED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         private val VALID_ROTATIONS = setOf(0, 90, 180, 270)
         private val EXIF_DATE_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")

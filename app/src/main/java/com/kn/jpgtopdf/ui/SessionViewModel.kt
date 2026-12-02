@@ -6,9 +6,12 @@ import androidx.lifecycle.viewModelScope
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -17,6 +20,12 @@ data class SessionState(
     val images: List<ImageItem> = emptyList(),
     val isLoading: Boolean = false
 )
+
+/** One-time events for the UI; each event is delivered to a single collector exactly once. */
+sealed interface SessionEvent {
+    /** All running imports finished and at least one image was added since the last idle state. */
+    data class ImportFinished(val addedCount: Int) : SessionEvent
+}
 
 /**
  * Session shared by all screens, scoped to the nav graph:
@@ -35,8 +44,15 @@ class SessionViewModel(
     )
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
-    // Number of addImages calls still running; only touched on the main thread.
+    private val _events = Channel<SessionEvent>(Channel.BUFFERED)
+
+    /** Collect only while the view is at least STARTED; events wait in the buffer otherwise. */
+    val events: Flow<SessionEvent> = _events.receiveAsFlow()
+
+    // Number of addImages calls still running, and images they added so far;
+    // only touched on the main thread.
     private var activeLoads = 0
+    private var addedWhileLoading = 0
 
     /** Reads metadata for [uris] and appends the images to the session, in picker order. */
     fun addImages(uris: List<String>, isTemp: Boolean) {
@@ -47,9 +63,15 @@ class SessionViewModel(
             try {
                 val items = loadImages(uris, isTemp)
                 updateImages { ImageListOps.add(it, items) }
+                addedWhileLoading += items.size
             } finally {
                 activeLoads--
                 _state.update { it.copy(isLoading = activeLoads > 0) }
+                // One event per burst of overlapping imports, so no stale event is left behind.
+                if (activeLoads == 0 && addedWhileLoading > 0) {
+                    _events.trySend(SessionEvent.ImportFinished(addedWhileLoading))
+                    addedWhileLoading = 0
+                }
             }
         }
     }
