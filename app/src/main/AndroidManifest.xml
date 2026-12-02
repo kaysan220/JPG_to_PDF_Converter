@@ -23,6 +23,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Shares cache files (camera output) by URI. No CAMERA permission: the camera intent
+             does not need one, and declaring it would force a runtime request. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
     </application>
 
 </manifest>

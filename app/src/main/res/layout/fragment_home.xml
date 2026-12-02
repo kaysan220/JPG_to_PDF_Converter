@@ -43,14 +43,12 @@
             android:layout_marginTop="@dimen/spacing_large"
             android:text="@string/action_import_images" />
 
-        <!-- Camera arrives in T1.5; shown disabled until then. -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_camera"
             style="?attr/materialButtonOutlinedStyle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_small"
-            android:enabled="false"
             android:text="@string/action_take_photo" />
 
         <com.google.android.material.button.MaterialButton

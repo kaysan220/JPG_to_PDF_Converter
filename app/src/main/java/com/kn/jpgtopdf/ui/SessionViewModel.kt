@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
+import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,12 @@ data class SessionState(
 sealed interface SessionEvent {
     /** All running imports finished and at least one image was added since the last idle state. */
     data class ImportFinished(val addedCount: Int) : SessionEvent
+
+    /** The camera output file is ready: launch `TakePicture` with [uri], then call `onCameraResult`. */
+    data class LaunchCamera(val uri: String) : SessionEvent
+
+    /** The camera output file could not be created. */
+    data object CameraFileFailed : SessionEvent
 }
 
 /**
@@ -36,7 +43,8 @@ sealed interface SessionEvent {
  */
 class SessionViewModel(
     private val savedStateHandle: SavedStateHandle,
-    private val loadImages: LoadImagesUseCase
+    private val loadImages: LoadImagesUseCase,
+    private val tempFiles: TempFileRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -53,6 +61,7 @@ class SessionViewModel(
     // only touched on the main thread.
     private var activeLoads = 0
     private var addedWhileLoading = 0
+    private var isPreparingCamera = false
 
     /** Reads metadata for [uris] and appends the images to the session, in picker order. */
     fun addImages(uris: List<String>, isTemp: Boolean) {
@@ -76,6 +85,49 @@ class SessionViewModel(
         }
     }
 
+    /**
+     * Creates the camera output file and emits [SessionEvent.LaunchCamera].
+     *
+     * The URI is saved in [SavedStateHandle] before the camera opens, because the Activity
+     * (or the whole process) may be destroyed while the camera app is in front.
+     */
+    fun prepareCamera() {
+        if (isPreparingCamera) return
+        isPreparingCamera = true
+        viewModelScope.launch {
+            try {
+                // A leftover from a capture whose result never arrived.
+                savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)?.let { tempFiles.deleteFile(it) }
+
+                val uri = tempFiles.createCameraFile()
+                if (uri == null) {
+                    _events.trySend(SessionEvent.CameraFileFailed)
+                } else {
+                    savedStateHandle[KEY_PENDING_CAMERA_URI] = uri
+                    _events.trySend(SessionEvent.LaunchCamera(uri))
+                }
+            } finally {
+                isPreparingCamera = false
+            }
+        }
+    }
+
+    /**
+     * Result of the camera launched for [SessionEvent.LaunchCamera]; also call it with `false`
+     * when the camera could not be launched. A saved, non-empty photo joins the session as a
+     * temp file; otherwise the file is deleted.
+     */
+    fun onCameraResult(success: Boolean) {
+        val uri = savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI) ?: return
+        viewModelScope.launch {
+            if (success && tempFiles.fileSize(uri) > 0) {
+                addImages(listOf(uri), isTemp = true)
+            } else {
+                tempFiles.deleteFile(uri)
+            }
+        }
+    }
+
     private fun updateImages(transform: (List<ImageItem>) -> List<ImageItem>) {
         val newState = _state.updateAndGet { it.copy(images = transform(it.images)) }
         savedStateHandle[KEY_IMAGES] = ImageItemsCodec.encode(newState.images)
@@ -83,6 +135,7 @@ class SessionViewModel(
 
     private companion object {
         const val KEY_IMAGES = "session_images"
+        const val KEY_PENDING_CAMERA_URI = "pending_camera_uri"
     }
 }
 

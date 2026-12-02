@@ -19,4 +19,6 @@
     <string name="import_source_file">File</string>
     <string name="action_continue_session">Lanjutkan (%1$d gambar)</string>
     <string name="home_loading">Membaca gambar…</string>
+    <string name="camera_not_available">Tidak ada aplikasi kamera di perangkat ini.</string>
+    <string name="camera_prepare_failed">Gagal menyiapkan kamera. Coba lagi.</string>
 </resources>

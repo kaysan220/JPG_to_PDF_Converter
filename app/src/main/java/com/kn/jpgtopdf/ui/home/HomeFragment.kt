@@ -1,6 +1,7 @@
 package com.kn.jpgtopdf.ui.home
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -12,6 +13,8 @@ import android.view.View
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.PopupMenu
+import androidx.annotation.StringRes
+import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -19,6 +22,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
+import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentHomeBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
@@ -43,11 +47,18 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris -> onImagesPicked(uris) }
 
+    // Full-resolution photo written to the URI from SessionEvent.LaunchCamera. The callback
+    // also runs after rotation or process death; the pending URI lives in the ViewModel.
+    private val takePicture = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { saved -> session.onCameraResult(saved) }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentHomeBinding.bind(view)
 
         binding.buttonImport.setOnClickListener { showImportSourceMenu(it) }
+        binding.buttonCamera.setOnClickListener { session.prepareCamera() }
         binding.buttonContinue.setOnClickListener { navigateToManage() }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -57,6 +68,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                     session.events.collect { event ->
                         when (event) {
                             is SessionEvent.ImportFinished -> navigateToManage()
+                            is SessionEvent.LaunchCamera -> launchCamera(event.uri)
+                            SessionEvent.CameraFileFailed -> showMessage(R.string.camera_prepare_failed)
                         }
                     }
                 }
@@ -66,6 +79,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     private fun render(state: SessionState) {
         binding.buttonImport.isEnabled = !state.isLoading
+        binding.buttonCamera.isEnabled = !state.isLoading
         if (state.isLoading) binding.progressLoading.show() else binding.progressLoading.hide()
 
         val count = state.images.size
@@ -108,6 +122,19 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         } catch (_: SecurityException) {
             // Session-only access.
         }
+    }
+
+    private fun launchCamera(uri: String) {
+        try {
+            takePicture.launch(uri.toUri())
+        } catch (_: ActivityNotFoundException) {
+            session.onCameraResult(false) // Deletes the unused file.
+            showMessage(R.string.camera_not_available)
+        }
+    }
+
+    private fun showMessage(@StringRes message: Int) {
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
     }
 
     private fun navigateToManage() {

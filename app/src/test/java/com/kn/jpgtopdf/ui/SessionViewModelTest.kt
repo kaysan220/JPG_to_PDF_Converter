@@ -3,6 +3,7 @@ package com.kn.jpgtopdf.ui
 import androidx.lifecycle.SavedStateHandle
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.repository.ImageRepository
+import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,24 @@ class SessionViewModelTest {
     private var nextId = 0
     private val useCase = LoadImagesUseCase(repository) { "id-${nextId++}" }
 
+    /** In-memory temp files: URI → size in bytes. */
+    private class FakeTempFileRepository : TempFileRepository {
+        val files = mutableMapOf<String, Long>()
+        var failCreate = false
+        private var counter = 0
+
+        override suspend fun createCameraFile(): String? {
+            if (failCreate) return null
+            return "content://app.fileprovider/camera/IMG_${counter++}.jpg".also { files[it] = 0L }
+        }
+
+        override suspend fun fileSize(uri: String): Long = files[uri] ?: 0L
+        override suspend fun deleteFile(uri: String) { files.remove(uri) }
+        override suspend fun clearCamera() = files.clear()
+    }
+
+    private val tempFiles = FakeTempFileRepository()
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -50,14 +69,14 @@ class SessionViewModelTest {
 
     @Test
     fun initialState_isEmptyAndNotLoading() {
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
         assertEquals(SessionState(), vm.state.value)
     }
 
     @Test
     fun addImages_appendsInOrder_andTogglesLoading() = runTest(dispatcher) {
         repository.gate = CompletableDeferred()
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
 
         vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
         advanceUntilIdle()
@@ -78,7 +97,7 @@ class SessionViewModelTest {
 
     @Test
     fun addImages_emptyList_doesNothing() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
         vm.addImages(emptyList(), isTemp = false)
         assertFalse(vm.state.value.isLoading)
         advanceUntilIdle()
@@ -88,7 +107,7 @@ class SessionViewModelTest {
     @Test
     fun overlappingLoads_stayLoadingUntilAllFinish() = runTest(dispatcher) {
         repository.gate = CompletableDeferred()
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
         vm.addImages(listOf("content://x/1"), isTemp = false)
         vm.addImages(listOf("content://x/2"), isTemp = false)
         advanceUntilIdle()
@@ -103,12 +122,12 @@ class SessionViewModelTest {
     @Test
     fun images_surviveRecreationThroughSavedStateHandle() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val first = SessionViewModel(handle, useCase)
+        val first = SessionViewModel(handle, useCase, tempFiles)
         first.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
         advanceUntilIdle()
 
         // Simulates process death: new ViewModel, same saved state.
-        val restored = SessionViewModel(handle, useCase)
+        val restored = SessionViewModel(handle, useCase, tempFiles)
         assertEquals(first.state.value.images, restored.state.value.images)
         assertFalse(restored.state.value.isLoading)
     }
@@ -124,7 +143,7 @@ class SessionViewModelTest {
 
     @Test
     fun addImages_emitsImportFinishedOnce() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
         val events = collectEvents(vm)
 
         vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
@@ -135,7 +154,7 @@ class SessionViewModelTest {
     @Test
     fun overlappingLoads_emitSingleEventWithTotal() = runTest(dispatcher) {
         repository.gate = CompletableDeferred()
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
         val events = collectEvents(vm)
 
         vm.addImages(listOf("content://x/1"), isTemp = false)
@@ -150,7 +169,7 @@ class SessionViewModelTest {
 
     @Test
     fun emptyInput_emitsNoEvent() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
         val events = collectEvents(vm)
         vm.addImages(emptyList(), isTemp = false)
         advanceUntilIdle()
@@ -159,7 +178,7 @@ class SessionViewModelTest {
 
     @Test
     fun event_isBufferedUntilCollected() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
         vm.addImages(listOf("content://x/1"), isTemp = false)
         advanceUntilIdle()
 
@@ -167,6 +186,109 @@ class SessionViewModelTest {
         val events = collectEvents(vm)
         advanceUntilIdle()
         assertEquals(listOf(SessionEvent.ImportFinished(1)), events)
+    }
+
+    // --- Camera ---
+
+    @Test
+    fun prepareCamera_createsFile_andEmitsLaunchCamera() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val events = collectEvents(vm)
+
+        vm.prepareCamera()
+        advanceUntilIdle()
+        val uri = tempFiles.files.keys.single()
+        assertEquals(listOf(SessionEvent.LaunchCamera(uri)), events)
+    }
+
+    @Test
+    fun prepareCamera_creationFails_emitsCameraFileFailed() = runTest(dispatcher) {
+        tempFiles.failCreate = true
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val events = collectEvents(vm)
+
+        vm.prepareCamera()
+        advanceUntilIdle()
+        assertEquals(listOf(SessionEvent.CameraFileFailed), events)
+    }
+
+    @Test
+    fun cameraSuccess_addsPhotoAsTempFile() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val events = collectEvents(vm)
+        vm.prepareCamera()
+        advanceUntilIdle()
+        val uri = tempFiles.files.keys.single()
+        tempFiles.files[uri] = 3_000_000L // The camera app wrote the photo.
+
+        vm.onCameraResult(true)
+        advanceUntilIdle()
+        val image = vm.state.value.images.single()
+        assertEquals(uri, image.uri)
+        assertTrue(image.isTempFile)
+        assertTrue(uri in tempFiles.files)
+        assertEquals(SessionEvent.ImportFinished(1), events.last())
+    }
+
+    @Test
+    fun cameraCancelled_deletesFile() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        vm.prepareCamera()
+        advanceUntilIdle()
+
+        vm.onCameraResult(false)
+        advanceUntilIdle()
+        assertTrue(tempFiles.files.isEmpty())
+        assertTrue(vm.state.value.images.isEmpty())
+    }
+
+    @Test
+    fun cameraSuccessButEmptyFile_deletesFile() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        vm.prepareCamera()
+        advanceUntilIdle()
+
+        vm.onCameraResult(true) // File is still 0 bytes.
+        advanceUntilIdle()
+        assertTrue(tempFiles.files.isEmpty())
+        assertTrue(vm.state.value.images.isEmpty())
+    }
+
+    @Test
+    fun pendingCameraUri_survivesRecreation() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = SessionViewModel(handle, useCase, tempFiles)
+        first.prepareCamera()
+        advanceUntilIdle()
+        val uri = tempFiles.files.keys.single()
+        tempFiles.files[uri] = 1_000L
+
+        // Process death while the camera app is in front.
+        val restored = SessionViewModel(handle, useCase, tempFiles)
+        restored.onCameraResult(true)
+        advanceUntilIdle()
+        assertEquals(listOf(uri), restored.state.value.images.map { it.uri })
+    }
+
+    @Test
+    fun onCameraResult_withoutPendingCapture_doesNothing() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        vm.onCameraResult(true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.images.isEmpty())
+    }
+
+    @Test
+    fun prepareCamera_deletesLeftoverPendingFile() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        vm.prepareCamera()
+        advanceUntilIdle()
+        val first = tempFiles.files.keys.single()
+
+        vm.prepareCamera() // The first result never arrived.
+        advanceUntilIdle()
+        assertFalse(first in tempFiles.files)
+        assertEquals(1, tempFiles.files.size)
     }
 
     // --- ImageItemsCodec ---

@@ -36,3 +36,4 @@ Baseline v2.0 adalah gabungan `PERENCANAAN.md` (rencana awal) dan `Image_to_PDF_
 | Tanggal | Perubahan | Alasan |
 |---|---|---|
 | 2026-12-02 | **D22** — Kotlin Gradle Plugin (KGP) dinaikkan ke 2.4.21 lewat `buildscript` classpath di `build.gradle.kts` root (T0.1) | Kotlin bawaan AGP 9.5.3 (KGP 2.2.10) tidak bisa membaca library yang dikompilasi dengan Kotlin 2.4 (kotlin-stdlib 2.4.x dari AndroidX/Coil terbaru), sehingga kompilasi Kotlin gagal |
+| 2026-12-02 | **D23** — Kontrak `domain/repository/TempFileRepository` (berbasis URI String), diimplementasikan oleh `data/storage/TempFileManager` (T1.5; dipilih pengguna) | `SessionViewModel` perlu membuat/mengecek/menghapus file kamera tanpa meng-import `data/` dan tetap bisa diuji dengan repository palsu (D06); `TempFileManager` butuh `Context` sehingga tidak bisa dipakai langsung di unit test |

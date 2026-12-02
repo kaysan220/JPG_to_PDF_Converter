@@ -2,13 +2,13 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T1.5
+**Task berikutnya:** T2.1
 
 ## Ringkasan milestone
 | Milestone | Status |
 |---|---|
 | M0 — Inisialisasi | ✅ |
-| M1 — Beranda & Impor | 🔄 |
+| M1 — Beranda & Impor | ✅ |
 | M2 — Kelola Gambar | ⬜ |
 | M3 — Engine PDF | ⬜ |
 | M4 — Pengaturan & Pratinjau | ⬜ |
@@ -27,7 +27,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T1.2 | ImageMetadataReader & ImageRepositoryImpl | ✅ |
 | T1.3 | LoadImagesUseCase & SessionViewModel | ✅ |
 | T1.4 | Beranda: impor galeri & file | ✅ |
-| T1.5 | Kamera & FileProvider | ⬜ |
+| T1.5 | Kamera & FileProvider | ✅ |
 | T2.1 | Grid thumbnail | ⬜ |
 | T2.2 | Hapus & tambah gambar | ⬜ |
 | T2.3 | Drag & drop urutan | ⬜ |
@@ -58,6 +58,37 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T1.5 — Kamera & FileProvider — ✅ 2026-12-02
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 52 test, 0 gagal (`SessionViewModelTest` kini 22: +8 untuk kamera)
+- Uji manual (emulator API 37, kamera bawaan `com.android.camera2`):
+  - Ambil Foto → kamera terbuka tanpa dialog izin; file kosong `cache/camera/IMG_<timestamp>.jpg` dibuat sebelum kamera tampil ✅
+  - Batal (Back) → tetap di Beranda, file 0 byte terhapus (`cache/camera` kosong) ✅
+  - Foto + Done → ke Kelola; file 1440×1920 (resolusi penuh kamera emulator, ~64 KB), bukan thumbnail ✅
+  - Perubahan konfigurasi saat kamera terbuka (`wm density`; rotasi tidak bisa dipakai karena aplikasi kamera mengunci potret): Activity dibuat ulang (`wm_on_destroy_called` → `wm_on_create_called`), hasil diterima instance baru, foto masuk sesi ✅
+  - Process death saat kamera terbuka (`run-as ... kill`): setelah Done, proses dibuat ulang, URI tertunda dipulihkan dari `SavedStateHandle`, foto masuk sesi, "Lanjutkan (4 gambar)" ✅
+  - Manifest gabungan tanpa `CAMERA`/izin penyimpanan ✅; buffer `logcat -b crash` kosong ✅
+  - 4 foto uji dibiarkan di `cache/camera` emulator (berguna untuk M2). Pengaturan emulator dikembalikan: density reset, auto-rotate 1, "Don't keep activities" 0.
+- File baru: `data/storage/TempFileManager.kt`, `res/xml/file_paths.xml`, `domain/repository/TempFileRepository.kt`
+- File diubah: `AndroidManifest.xml` (provider), `ui/home/HomeFragment.kt`, `ui/SessionViewModel.kt`, `di/AppContainer.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `domain/repository/TempFileRepository.kt` (baru): kontrak agar ViewModel tidak meng-import `data/` dan bisa diuji dengan fake; **dipilih pengguna** (DECISIONS D23).
+  - `di/ViewModelFactory.kt`: meneruskan `tempFileRepository` ke `SessionViewModel`.
+  - `res/layout/fragment_home.xml`: tombol Ambil Foto tidak lagi `enabled=false`.
+  - `res/values/strings.xml`: `camera_not_available`, `camera_prepare_failed` (spec 04 melarang teks hardcode).
+  - `test/.../ui/SessionViewModelTest.kt`: konstruktor baru + 8 test kamera.
+  - `docs/DECISIONS.md`: D23.
+- Catatan:
+  - `TempFileRepository` (Kotlin murni) memakai **URI String**, sama dengan `ImageItem.uri`: `createCameraFile(): String?` (null jika gagal), `fileSize(uri)`, `deleteFile(uri)`, `clearCamera()`. Tidak ada method yang melempar exception. Spec menyebut `deleteFile(path)`; dipakai URI supaya pemanggil (mis. hapus item `isTempFile` di T2.2) cukup memberi `item.uri`.
+  - `TempFileManager`: `cache/camera/IMG_yyyyMMdd_HHmmss_SSS.jpg` (+ `_n` jika nama sudah ada), URI via `FileProvider.getUriForFile`, authority `packageName + ".fileprovider"` (= `${applicationId}.fileprovider`; BuildConfig tidak dipakai). URI → File hanya untuk authority sendiri, segmen `camera/<nama>`, dan dicek dengan canonical path, sehingga URI lain (galeri, `..`) diabaikan dan **tidak pernah dihapus**.
+  - `file_paths.xml` baru berisi `<cache-path name="camera" path="camera/">`. Folder `export/` (untuk Bagikan, T5.5) ditambahkan nanti.
+  - Alur: `HomeFragment` → `session.prepareCamera()` → ViewModel membuat file, menyimpan URI ke key `pending_camera_uri` di `SavedStateHandle`, lalu mengirim `SessionEvent.LaunchCamera(uri)` → Fragment `takePicture.launch(uri)` → callback `session.onCameraResult(saved)`. `onCameraResult` mengambil & menghapus URI tertunda; `true` + file > 0 byte → `addImages([uri], isTemp = true)` (memicu `ImportFinished` → navigasi ke Kelola), selain itu file dihapus. Tanpa URI tertunda → diabaikan.
+  - `prepareCamera()` mengabaikan ketukan ganda selama file sedang dibuat, dan menghapus sisa URI tertunda lama (hasil yang tidak pernah datang) sebelum membuat yang baru.
+  - Event baru: `LaunchCamera(uri)` dan `CameraFileFailed` (gagal membuat file → Snackbar "Gagal menyiapkan kamera"). `ActivityNotFoundException` ditangkap di Fragment → `onCameraResult(false)` (hapus file) + Snackbar "Tidak ada aplikasi kamera".
+  - Tombol Ambil Foto nonaktif saat `isLoading`, sama seperti Impor.
+  - **Untuk T2.2:** FAB Tambah → Kamera memakai `prepareCamera`/`onCameraResult` yang sama; `ManageFragment` wajib meng-collect `events` dan menangani `LaunchCamera`/`CameraFileFailed` (lihat juga catatan T1.4 soal `ImportFinished`). Peluncur dipindah ke helper bersama di `ui/` sesuai T2.2.
+  - `clearCamera()` sudah ada tetapi belum dipanggil; dipakai di T5.6 (Mulai Baru) dan saat aplikasi dibuka tanpa sesi aktif (spec 03 §9). Penghapusan file saat item dihapus dari sesi = T2.2.
 
 ### T1.4 — Beranda: impor galeri & file — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

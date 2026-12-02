@@ -5,7 +5,9 @@ import com.kn.jpgtopdf.core.DefaultDispatcherProvider
 import com.kn.jpgtopdf.core.DispatcherProvider
 import com.kn.jpgtopdf.data.image.ImageMetadataReader
 import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
+import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.domain.repository.ImageRepository
+import com.kn.jpgtopdf.domain.repository.TempFileRepository
 
 /**
  * Manual dependency container (no Hilt, see DECISIONS D19). One instance per process,
@@ -25,5 +27,9 @@ class AppContainer(context: Context) {
             metadataReader = ImageMetadataReader(appContext.contentResolver),
             dispatchers = dispatchers
         )
+    }
+
+    val tempFileRepository: TempFileRepository by lazy {
+        TempFileManager(appContext, dispatchers)
     }
 }

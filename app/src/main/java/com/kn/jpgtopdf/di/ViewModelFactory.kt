@@ -30,7 +30,8 @@ object ViewModelFactory : ViewModelProvider.Factory {
         initializer {
             SessionViewModel(
                 savedStateHandle = createSavedStateHandle(),
-                loadImages = LoadImagesUseCase(appContainer().imageRepository)
+                loadImages = LoadImagesUseCase(appContainer().imageRepository),
+                tempFiles = appContainer().tempFileRepository
             )
         }
     }
