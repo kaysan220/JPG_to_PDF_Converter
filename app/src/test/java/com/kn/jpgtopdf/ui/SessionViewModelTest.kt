@@ -422,6 +422,41 @@ class SessionViewModelTest {
         assertEquals(listOf("content://x/2"), restored.uris())
     }
 
+    // --- Move ---
+
+    @Test
+    fun moveImage_movesItemToTargetIndex() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1", "content://x/2", "content://x/3")
+
+        vm.moveImage(0, 2)
+        assertEquals(listOf("content://x/2", "content://x/3", "content://x/1"), vm.uris())
+        vm.moveImage(2, 1)
+        assertEquals(listOf("content://x/2", "content://x/1", "content://x/3"), vm.uris())
+    }
+
+    @Test
+    fun moveImage_invalidIndex_doesNothing() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1", "content://x/2")
+        val before = vm.state.value.images
+
+        vm.moveImage(0, 5)
+        vm.moveImage(-1, 0)
+        vm.moveImage(1, 1)
+        assertEquals(before, vm.state.value.images)
+    }
+
+    @Test
+    fun moveImage_isSavedToSavedStateHandle() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles)
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.moveImage(1, 0)
+        val restored = SessionViewModel(handle, useCase, tempFiles)
+        assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
+    }
+
     // --- ImageItemsCodec ---
 
     @Test

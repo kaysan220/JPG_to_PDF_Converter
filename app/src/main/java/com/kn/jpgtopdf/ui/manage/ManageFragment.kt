@@ -13,6 +13,7 @@ import androidx.navigation.NavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
 import com.google.android.material.snackbar.BaseTransientBottomBar
 import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
@@ -35,6 +36,9 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
     private val adapter = ImageAdapter(onRemoveClick = { id -> session.removeImage(id) })
 
+    // Holds the RecyclerView, so it lives with the view, not the Fragment.
+    private var itemTouchHelper: ItemTouchHelper? = null
+
     // setupActionBarWithNavController sets the destination label on every destination change,
     // which can run after this view is already STARTED (e.g. returning from Settings).
     // Registered after MainActivity's listener, so it runs later and restores "n gambar".
@@ -51,6 +55,8 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
             adapter = this@ManageFragment.adapter
             setHasFixedSize(true)
         }
+        itemTouchHelper = ItemTouchHelper(ImageDragCallback(adapter, ::onImageDropped))
+            .also { it.attachToRecyclerView(binding.recyclerImages) }
 
         binding.fabAdd.setOnClickListener { imageSources.showSourceMenu(it, includeCamera = true) }
         binding.buttonEmptyAdd.setOnClickListener { imageSources.showSourceMenu(it, includeCamera = true) }
@@ -89,6 +95,16 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         binding.buttonEmptyAdd.isEnabled = !state.isLoading
         if (state.isLoading) binding.progressLoading.show() else binding.progressLoading.hide()
         binding.buttonNext.isEnabled = state.images.any { it.isValid }
+    }
+
+    /**
+     * Commits a finished drag once. The indices refer to the list at drag start; if the session
+     * list changed meanwhile so that [from] no longer holds [id], the drag is dropped.
+     * Resubmitting the session list updates the badges, or restores the order if not moved.
+     */
+    private fun onImageDropped(id: String, from: Int, to: Int) {
+        if (session.state.value.images.getOrNull(from)?.id == id) session.moveImage(from, to)
+        adapter.submitImages(session.state.value.images)
     }
 
     /**
@@ -132,6 +148,10 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
     override fun onDestroyView() {
         super.onDestroyView()
         findNavController().removeOnDestinationChangedListener(titleListener)
+        // A drag interrupted by the view going away (e.g. rotation) is discarded, not committed.
+        adapter.cancelDrag()
+        itemTouchHelper?.attachToRecyclerView(null)
+        itemTouchHelper = null
         // The adapter outlives the view; detach it so the old RecyclerView can be collected.
         binding.recyclerImages.adapter = null
         _binding = null

@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T2.3
+**Task berikutnya:** T2.4
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -30,7 +30,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T1.5 | Kamera & FileProvider | ✅ |
 | T2.1 | Grid thumbnail | ✅ |
 | T2.2 | Hapus & tambah gambar | ✅ |
-| T2.3 | Drag & drop urutan | ⬜ |
+| T2.3 | Drag & drop urutan | ✅ |
 | T2.4 | Urutkan otomatis | ⬜ |
 | T2.5 | Putar 90° & rotasi EXIF | ⬜ |
 | T2.6 | Penanda tidak valid & lihat gambar | ⬜ |
@@ -58,6 +58,29 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T2.3 — Drag & drop urutan — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 64 test, 0 gagal (`SessionViewModelTest` kini 34: +3 untuk `moveImage`)
+- Uji manual (emulator API 37; 4 screenshot berbeda dibuat dengan `screencap` di `/sdcard/Pictures/drag/drag_{A..D}.png` agar urutan bisa dibedakan secara visual, dibiarkan untuk task berikutnya):
+  - Urutan awal Display, Date, Settings, Picker. Seret diagonal 1 → 4 → Date, Settings, Picker, Display; nomor 1–4 diperbarui ✅
+  - Seret vertikal 3 → 1: saat masih ditahan, item yang diseret tetap bernomor 3 (nomor belum berubah) ✅; setelah dilepas → Picker, Date, Settings, Display ✅
+  - Seret horizontal 4 → 3 → Picker, Date, Display, Settings ✅
+  - Rotasi ke lanskap (3 kolom): urutan tetap ✅. Seret di lanskap 1 → 2 → Date, Picker, Display, Settings ✅. Rotasi kembali ke potret: urutan tetap ✅
+  - Catatan uji: seret pertama 3 → 1 yang berhenti **tepat** di tepi sel tidak memindahkan apa pun. Ini perilaku `ItemTouchHelper` (target harus dilewati, bukan disentuh tepinya), bukan bug; diulang dengan sedikit melewati tepi → berhasil.
+  - `logcat -b crash` tanpa entri aplikasi ini (hanya crash Bluetooth sistem emulator, sebelum pengujian). Rotasi otomatis emulator dikembalikan ke 1.
+- File baru: `ui/manage/ImageDragCallback.kt`
+- File diubah: `ui/manage/ManageFragment.kt`, `ui/manage/ImageAdapter.kt`, `ui/SessionViewModel.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `test/.../ui/SessionViewModelTest.kt`: test untuk aksi baru `moveImage` (pindah, index tidak valid, tersimpan di `SavedStateHandle`).
+- Catatan:
+  - **`ImageDragCallback(adapter, onDrop)`**: `ItemTouchHelper.Callback`, drag `UP|DOWN|LEFT|RIGHT`, swipe 0, `isLongPressDragEnabled = true`. `onSelectedChanged(DRAG)` → `adapter.startDrag`, `onMove` → `adapter.moveDragged`, `clearView` → `adapter.endDrag()` → `onDrop(id, from, to)` **sekali** per seretan.
+  - **Adapter saat drag:** `startDrag` mencatat id + index awal. `moveDragged` memindahkan `Cell` pada salinan `currentList` lalu `submitList` (hanya tampilan; `Cell` tidak dinomori ulang, jadi badge tetap nomor lama). Selama drag, `submitImages` diabaikan agar update sesi tidak memotong seretan, dan tombol hapus tidak bereaksi. `endDrag` mengembalikan `Drop(id, from, to)` dengan `to` = posisi id di daftar terakhir yang di-submit (tidak bergantung pada diff async yang mungkin belum selesai).
+  - **Commit:** `ManageFragment.onImageDropped` memanggil `session.moveImage(from, to)` hanya jika `images[from].id == id` (pengaman jika daftar sesi berubah saat drag), lalu `adapter.submitImages(session.state.value.images)`. `moveImage` sinkron, jadi resubmit langsung memakai urutan baru → diff hanya mengirim payload nomor (badge 1..n diperbarui tanpa memuat ulang thumbnail). Jika tidak dipindah, resubmit mengembalikan urutan sesi.
+  - `SessionViewModel.moveImage(from, to)`: `from == to` diabaikan; selain itu `ImageListOps.move` (index tidak valid → tidak berubah) dan disimpan ke `SavedStateHandle` seperti operasi lain.
+  - `ItemTouchHelper` dibuat per view (memegang RecyclerView) dan dilepas di `onDestroyView`. Drag yang terputus karena view hancur (mis. rotasi saat jari masih menahan) **dibuang**, tidak di-commit (`adapter.cancelDrag()` sebelum detach); render berikutnya memakai urutan sesi.
+  - Snackbar Urungkan setelah pemindahan: index lama di-clamp oleh `ImageListOps.add`, jadi item kembali ke index semula pada daftar yang sudah diurutkan ulang (perilaku yang sama dengan T2.2).
+  - **Untuk T2.4/T2.5:** `ImageAdapter` kini punya state drag; aksi baru dari Fragment (urutkan, putar) tetap lewat ViewModel → `submitImages`, yang otomatis tertunda selama drag.
 
 ### T2.2 — Hapus & tambah gambar — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

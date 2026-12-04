@@ -168,6 +168,15 @@ class SessionViewModel(
         if (lastRemoved?.item?.id == id) finalizeRemoval()
     }
 
+    /**
+     * Moves the image at [from] so it ends up at index [to]. Called once per drag, when the
+     * item is dropped. Invalid or equal indices are ignored.
+     */
+    fun moveImage(from: Int, to: Int) {
+        if (from == to) return
+        updateImages { ImageListOps.move(it, from, to) }
+    }
+
     /** Makes the pending removal final and deletes its camera temp file, if any. */
     private fun finalizeRemoval() {
         val removed = lastRemoved ?: return
