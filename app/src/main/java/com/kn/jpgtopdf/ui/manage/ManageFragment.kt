@@ -1,9 +1,13 @@
 package com.kn.jpgtopdf.ui.manage
 
 import android.os.Bundle
+import android.view.Menu
+import android.view.MenuInflater
+import android.view.MenuItem
 import android.view.View
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.MenuProvider
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -19,6 +23,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentManageBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
+import com.kn.jpgtopdf.domain.usecase.SortOrder
 import com.kn.jpgtopdf.ui.ImageSourceLauncher
 import com.kn.jpgtopdf.ui.SessionEvent
 import com.kn.jpgtopdf.ui.SessionState
@@ -38,6 +43,31 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
     // Holds the RecyclerView, so it lives with the view, not the Fragment.
     private var itemTouchHelper: ItemTouchHelper? = null
+
+    // Last value applied to the Sort menu item; the menu is invalidated only when it changes.
+    private var isSortEnabled = false
+
+    private val sortMenu = object : MenuProvider {
+        override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
+            menuInflater.inflate(R.menu.menu_manage, menu)
+        }
+
+        override fun onPrepareMenu(menu: Menu) {
+            menu.findItem(R.id.action_sort)?.isEnabled = isSortEnabled
+        }
+
+        override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
+            val order = when (menuItem.itemId) {
+                R.id.sort_name_asc -> SortOrder.NAME_ASC
+                R.id.sort_name_desc -> SortOrder.NAME_DESC
+                R.id.sort_date_asc -> SortOrder.DATE_ASC
+                R.id.sort_date_desc -> SortOrder.DATE_DESC
+                else -> return false // Includes the parent item, which only opens the submenu.
+            }
+            session.sort(order)
+            return true
+        }
+    }
 
     // setupActionBarWithNavController sets the destination label on every destination change,
     // which can run after this view is already STARTED (e.g. returning from Settings).
@@ -64,6 +94,9 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
         // Invoked immediately with the current destination as well.
         findNavController().addOnDestinationChangedListener(titleListener)
+
+        // Removed automatically when the view is destroyed.
+        requireActivity().addMenuProvider(sortMenu, viewLifecycleOwner, Lifecycle.State.RESUMED)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -95,6 +128,12 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         binding.buttonEmptyAdd.isEnabled = !state.isLoading
         if (state.isLoading) binding.progressLoading.show() else binding.progressLoading.hide()
         binding.buttonNext.isEnabled = state.images.any { it.isValid }
+
+        val sortEnabled = state.images.size > 1
+        if (sortEnabled != isSortEnabled) {
+            isSortEnabled = sortEnabled
+            requireActivity().invalidateMenu()
+        }
     }
 
     /**

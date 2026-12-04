@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T2.4
+**Task berikutnya:** T2.5
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -31,7 +31,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T2.1 | Grid thumbnail | ✅ |
 | T2.2 | Hapus & tambah gambar | ✅ |
 | T2.3 | Drag & drop urutan | ✅ |
-| T2.4 | Urutkan otomatis | ⬜ |
+| T2.4 | Urutkan otomatis | ✅ |
 | T2.5 | Putar 90° & rotasi EXIF | ⬜ |
 | T2.6 | Penanda tidak valid & lihat gambar | ⬜ |
 | T3.1 | Model PdfSettings | ⬜ |
@@ -58,6 +58,24 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T2.4 — Urutkan otomatis — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 82 test, 0 gagal (`SortImagesUseCaseTest` baru 16; `SessionViewModelTest` kini 36: +2 untuk `sort`)
+- Uji manual: tidak dilakukan (kriteria "Selesai jika" hanya build & unit test). Disarankan dicek bersama uji fungsional Kelola di T7.1.
+- File baru: `domain/usecase/SortImagesUseCase.kt`, `res/menu/menu_manage.xml`, `test/.../domain/usecase/SortImagesUseCaseTest.kt`
+- File diubah: `ui/manage/ManageFragment.kt`, `ui/SessionViewModel.kt`, `test/.../ui/SessionViewModelTest.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `res/values/strings.xml`: judul menu "Urutkan" + 4 opsi (spec 04 melarang teks hardcode).
+  - `res/drawable/ic_sort.xml` (baru): ikon menu di toolbar (vektor Material, tanpa dependency baru).
+- Catatan:
+  - **`enum SortOrder { NAME_ASC, NAME_DESC, DATE_ASC, DATE_DESC }`** didefinisikan di file yang sama dengan `SortImagesUseCase` (tidak ada file model terpisah di daftar "File").
+  - `SortImagesUseCase.invoke(images, order)`: fungsi murni, `sortedWith` (stabil). Urutan turun membalik **comparator kunci**, bukan list, sehingga item dengan kunci sama tetap pada urutan semula di kedua arah. `nullsLast` dipakai di kedua arah, jadi nama/tanggal null selalu di akhir. Hanya `null` yang dianggap kosong; nama `""` diurutkan biasa (paling depan saat A–Z).
+  - **`NaturalOrder`** (`internal`): deret digit ASCII dibandingkan sebagai angka tanpa parsing (buang nol depan, bandingkan panjang, lalu digit), jadi angka sangat panjang tidak overflow; karakter lain dibandingkan tanpa membedakan huruf besar/kecil (pelipatan sama dengan `compareTo(ignoreCase = true)`). Nama yang hanya berbeda huruf besar/kecil atau nol depan (`img01` vs `img1`) dianggap sama → urutan semula dipertahankan.
+  - `SessionViewModel.sort(order)` → `updateImages`, jadi tersimpan ke `SavedStateHandle` seperti operasi lain. Use case disuntik sebagai parameter konstruktor dengan default `SortImagesUseCase()` (tanpa state/dependency), sehingga `ViewModelFactory` dan konstruktor di test tidak perlu diubah.
+  - Gambar dari impor yang masih berjalan saat diurutkan ditambahkan di akhir, tidak ikut terurut (urutkan ulang jika perlu).
+  - Penghapusan yang masih bisa diurungkan lalu diurutkan: Urungkan mengembalikan item ke index lamanya (di-clamp), sama dengan perilaku setelah seret (T2.3).
+  - **Menu:** `MenuProvider` di `ManageFragment` (`addMenuProvider(..., viewLifecycleOwner, RESUMED)`), item "Urutkan" (ikon, `ifRoom`) dengan submenu Nama A–Z / Nama Z–A / Tanggal terlama / Tanggal terbaru. Item nonaktif jika gambar < 2; `invalidateMenu()` hanya dipanggil saat status aktif berubah. Setelah diurutkan, `DiffUtil` menganimasikan perpindahan dan hanya badge nomor yang diperbarui (payload T2.1). Saat drag berlangsung, `submitImages` tertunda seperti biasa (T2.3).
 
 ### T2.3 — Drag & drop urutan — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

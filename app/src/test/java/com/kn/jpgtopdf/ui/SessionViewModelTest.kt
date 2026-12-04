@@ -5,6 +5,7 @@ import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import com.kn.jpgtopdf.domain.usecase.SortOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -453,6 +454,39 @@ class SessionViewModelTest {
         advanceUntilIdle()
 
         vm.moveImage(1, 0)
+        val restored = SessionViewModel(handle, useCase, tempFiles)
+        assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
+    }
+
+    // --- Sort ---
+
+    @Test
+    fun sort_reordersByName() = runTest(dispatcher) {
+        // The fake repository gives every item the same name, so start from a saved list instead.
+        val items = listOf(
+            sampleItem(id = "a", uri = "content://x/a").copy(displayName = "img10.jpg"),
+            sampleItem(id = "b", uri = "content://x/b").copy(displayName = "img2.jpg"),
+            sampleItem(id = "c", uri = "content://x/c").copy(displayName = "IMG1.jpg")
+        )
+        val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
+        val vm = SessionViewModel(handle, useCase, tempFiles)
+
+        vm.sort(SortOrder.NAME_ASC)
+        assertEquals(listOf("content://x/c", "content://x/b", "content://x/a"), vm.uris())
+        vm.sort(SortOrder.NAME_DESC)
+        assertEquals(listOf("content://x/a", "content://x/b", "content://x/c"), vm.uris())
+    }
+
+    @Test
+    fun sort_isSavedToSavedStateHandle() = runTest(dispatcher) {
+        val items = listOf(
+            sampleItem(id = "a", uri = "content://x/1").copy(dateTaken = 2_000L),
+            sampleItem(id = "b", uri = "content://x/2").copy(dateTaken = 1_000L)
+        )
+        val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
+        val vm = SessionViewModel(handle, useCase, tempFiles)
+
+        vm.sort(SortOrder.DATE_ASC)
         val restored = SessionViewModel(handle, useCase, tempFiles)
         assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
     }

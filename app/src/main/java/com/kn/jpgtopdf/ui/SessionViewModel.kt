@@ -7,6 +7,8 @@ import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import com.kn.jpgtopdf.domain.usecase.SortImagesUseCase
+import com.kn.jpgtopdf.domain.usecase.SortOrder
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,7 +52,9 @@ sealed interface SessionEvent {
 class SessionViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val loadImages: LoadImagesUseCase,
-    private val tempFiles: TempFileRepository
+    private val tempFiles: TempFileRepository,
+    // Stateless and dependency-free, so a default instance is enough.
+    private val sortImages: SortImagesUseCase = SortImagesUseCase()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -175,6 +179,14 @@ class SessionViewModel(
     fun moveImage(from: Int, to: Int) {
         if (from == to) return
         updateImages { ImageListOps.move(it, from, to) }
+    }
+
+    /**
+     * Reorders the whole list by [order]. Images loaded by an import still running are
+     * appended afterwards, unsorted.
+     */
+    fun sort(order: SortOrder) {
+        updateImages { sortImages(it, order) }
     }
 
     /** Makes the pending removal final and deletes its camera temp file, if any. */
