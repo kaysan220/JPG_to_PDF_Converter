@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T3.2
+**Task berikutnya:** T3.3
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -35,7 +35,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T2.5 | Putar 90° & rotasi EXIF | ✅ |
 | T2.6 | Penanda tidak valid & lihat gambar | ✅ |
 | T3.1 | Model PdfSettings | ✅ |
-| T3.2 | CalculatePageLayoutUseCase + unit test | ⬜ |
+| T3.2 | CalculatePageLayoutUseCase + unit test | ✅ |
 | T3.3 | BitmapDecoder | ⬜ |
 | T3.4 | PdfGenerator & PdfRepository | ⬜ |
 | T3.5 | Uji ukuran file per kualitas | ⬜ |
@@ -58,6 +58,22 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T3.2 — CalculatePageLayoutUseCase + unit test — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 145 test, 0 gagal (`CalculatePageLayoutUseCaseTest` baru 29, `FitImageTest` baru 8)
+- File baru: `domain/usecase/CalculatePageLayoutUseCase.kt`, `domain/model/FitImage.kt`, `test/.../domain/usecase/CalculatePageLayoutUseCaseTest.kt`, `test/.../domain/model/FitImageTest.kt`
+- File diubah di luar daftar "File" (alasan teknis): `docs/DECISIONS.md` (D24, D25: dua ambiguitas spesifikasi yang diputuskan pengguna)
+- Catatan:
+  - `CalculatePageLayoutUseCase()(images, settings, forceOnePerPage): List<PageLayout>`: fungsi murni tanpa dependency. Margin **selalu** dari `settings.effectiveMargins` (juga untuk Sesuai Gambar); nilai `margins` lama diabaikan jika preset bukan CUSTOM (ada test-nya).
+  - Gambar `isValid = false` atau berdimensi 0 dilewati sendiri oleh use case (pengaman; pemanggil tetap sebaiknya hanya memberi yang valid). Input kosong → list kosong.
+  - Halaman: sisi pendek/panjang dinormalisasi (D25), lanskap = sisi panjang sebagai lebar. Berlaku juga untuk preset (sudah potret).
+  - AUTO: dihitung per halaman dari gambar di halaman itu; lanskap/potret pakai `orientedWidth/Height`, persegi netral (D24). 1/hal & 4/hal: lanskap > potret → halaman lanskap. 2/hal: potret > lanskap → halaman lanskap (kiri-kanan), selain itu potret (atas-bawah). `forceOnePerPage` memakai aturan 1/hal.
+  - Sel: urutan baris dulu (kiri→kanan, atas→bawah); 2/hal potret = 2 baris × 1 kolom, lanskap = 1 × 2; 4/hal = 2 × 2. Gutter `GUTTER_MM` = 5 mm, 0 **hanya** jika preset NONE (CUSTOM 0 mm tetap pakai gutter, sesuai spec). Halaman terakhir yang sebagian memakai posisi sel yang sama, sel sisa dibiarkan kosong. Jika pengaturan tidak valid (area isi negatif), lebar/tinggi sel di-clamp ke 0 (tidak melempar); validasi tetap tugas `SettingsValidator`.
+  - Sesuai Gambar: area gambar sisi terpanjang `FIT_TO_IMAGE_LONG_SIDE_MM` = 297 mm, sisi lain mengikuti rasio `orientedWidth/orientedHeight`; halaman = area + margin per sisi; sel = area gambar di (kiri, atas) margin. Layout & orientasi diabaikan.
+  - `fitImage(imgW, imgH, cell, mode): RectPt` (top-level di `FitImage.kt`): CONTAIN = skala min, COVER = skala max, selalu di tengah sel; hasil COVER bisa keluar sel (T3.4 wajib `clipRect`). Dimensi gambar ≤ 0/NaN → sel dikembalikan. Gambar kecil juga diperbesar ke sel (ini ukuran tampil; batas DPI/"tidak memperbesar" di spec 02 §7 berlaku untuk piksel decode di T3.3/T3.4).
+  - Semua nilai dalam point (`Float`), tanpa pembulatan; pembulatan halaman di `PdfGenerator` (T3.4).
+  - Peringatan IDE "never used" untuk `fitImage`/use case wajar sampai T3.4.
 
 ### T3.1 — Model PdfSettings — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
