@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T3.1
+**Task berikutnya:** T3.2
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -10,7 +10,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M0 — Inisialisasi | ✅ |
 | M1 — Beranda & Impor | ✅ |
 | M2 — Kelola Gambar | ✅ |
-| M3 — Engine PDF | ⬜ |
+| M3 — Engine PDF | 🔄 |
 | M4 — Pengaturan & Pratinjau | ⬜ |
 | M5 — Ekspor | ⬜ |
 | M6 — Penyempurnaan UI | ⬜ |
@@ -34,7 +34,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T2.4 | Urutkan otomatis | ✅ |
 | T2.5 | Putar 90° & rotasi EXIF | ✅ |
 | T2.6 | Penanda tidak valid & lihat gambar | ✅ |
-| T3.1 | Model PdfSettings | ⬜ |
+| T3.1 | Model PdfSettings | ✅ |
 | T3.2 | CalculatePageLayoutUseCase + unit test | ⬜ |
 | T3.3 | BitmapDecoder | ⬜ |
 | T3.4 | PdfGenerator & PdfRepository | ⬜ |
@@ -58,6 +58,19 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T3.1 — Model PdfSettings — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 108 test, 0 gagal (`PdfSettingsTest` baru 7, `SettingsValidatorTest` baru 16)
+- File baru: `domain/model/PdfSettings.kt`, `domain/model/PageLayout.kt`, `domain/model/SettingsValidator.kt`, `test/.../domain/model/PdfSettingsTest.kt`, `test/.../domain/model/SettingsValidatorTest.kt`
+- File diubah: -
+- Catatan:
+  - `PdfSettings.kt` dan `PageLayout.kt` sama dengan `spec/01-architecture.md` §3 (nama, nilai, default). Tambahan kecil: `Margins.all(mm)` dan `PdfSettings.effectiveMargins` (nilai preset di keempat sisi, atau `margins` jika `CUSTOM`). **Engine (T3.2) dan validator wajib memakai `effectiveMargins`**, bukan `margins` langsung, karena `margins` bisa berisi nilai kustom lama saat preset bukan CUSTOM.
+  - `mmToPt(mm)` = `mm / 25.4 * 72`, fungsi top-level di `PageLayout.kt` (satuan point).
+  - `SettingsValidator.validate(settings): List<SettingsError>` (object, tidak pernah melempar). `enum SettingsError` per field agar T4.1 bisa menampilkan error di field yang tepat: `CUSTOM_WIDTH/HEIGHT_OUT_OF_RANGE` (50–1000 mm), `MARGIN_TOP/BOTTOM/LEFT/RIGHT_OUT_OF_RANGE` (0–50 mm, hanya jika preset CUSTOM), `CONTENT_WIDTH/HEIGHT_TOO_SMALL` (area isi < 20 mm). Batas tersedia sebagai konstanta publik.
+  - Rentang ditulis `x >= min && x <= max`, jadi `NaN` ditolak.
+  - Area isi hanya dicek jika semua field ukuran/margin sudah dalam batas; jika ada field di luar batas, hanya error field itu yang dilaporkan (mis. margin 200 mm → hanya `MARGIN_LEFT_OUT_OF_RANGE`). Ini juga mencegah `NaN` merembet ke error area isi.
+  - Orientasi tidak memengaruhi validasi (hanya menukar sisi). **Sesuai Gambar:** area isi tidak dicek, karena halaman dibangun dari area gambar (sisi terpanjang 297 mm) + margin; hanya margin kustom yang dicek. Gutter 5 mm tidak termasuk perhitungan area isi (spec 02 §5: "halaman − margin").
 
 ### T2.6 — Penanda tidak valid & lihat gambar — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
