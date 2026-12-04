@@ -40,4 +40,11 @@
     <string name="sort_name_desc">Nama Z–A</string>
     <string name="sort_date_asc">Tanggal terlama</string>
     <string name="sort_date_desc">Tanggal terbaru</string>
+    <string name="manage_item_invalid">Tidak bisa dibaca</string>
+    <string name="manage_item_invalid_description">Gambar %1$d, tidak bisa dibaca</string>
+    <string name="manage_invalid_info">%1$d gambar tidak bisa dibaca dan akan dilewati</string>
+
+    <!-- Image viewer -->
+    <string name="action_close">Tutup</string>
+    <string name="viewer_title">Gambar %1$d</string>
 </resources>

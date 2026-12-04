@@ -17,4 +17,7 @@
     <dimen name="manage_badge_corner_radius">12dp</dimen>
     <!-- Room below the last row so the Add FAB (56dp + 16dp margin) never covers it -->
     <dimen name="manage_list_bottom_padding">88dp</dimen>
+
+    <!-- Image viewer dialog: keeps the dialog from collapsing while the image loads -->
+    <dimen name="viewer_min_height">160dp</dimen>
 </resources>

@@ -85,6 +85,23 @@
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
+    <!-- Shown only when the session has images that cannot be read (skipped in the PDF). -->
+    <TextView
+        android:id="@+id/text_invalid_info"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/spacing_medium"
+        android:layout_marginTop="@dimen/spacing_small"
+        android:drawablePadding="@dimen/spacing_small"
+        android:gravity="center_vertical"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="?attr/colorError"
+        android:visibility="gone"
+        app:drawableStartCompat="@drawable/ic_warning"
+        app:drawableTint="?attr/colorError"
+        tools:text="@string/manage_invalid_info"
+        tools:visibility="visible" />
+
     <com.google.android.material.button.MaterialButton
         android:id="@+id/button_next"
         android:layout_width="match_parent"

@@ -7,7 +7,9 @@ import android.view.ViewGroup
 import androidx.core.net.toUri
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
+import coil3.dispose
 import coil3.load
 import coil3.request.placeholder
 import coil3.request.transformations
@@ -21,7 +23,10 @@ import com.kn.jpgtopdf.domain.model.ImageItem
  * Grid of session images. Display only: the list is never modified here,
  * every change comes from `SessionViewModel` through [submitImages].
  * Clicks only report the image id; [onRemoveClick] goes to `SessionViewModel.removeImage`,
- * [onRotateClick] to `SessionViewModel.rotateImage`.
+ * [onRotateClick] to `SessionViewModel.rotateImage`, [onImageClick] opens the viewer.
+ *
+ * Invalid images (`isValid = false`) are never decoded: the cell is dimmed and shows a warning,
+ * the rotate button is disabled and tapping the cell does nothing. They can still be removed.
  *
  * Thumbnails are shown with `ImageItem.totalRotation`. Coil's own EXIF handling is turned off
  * in `JpgToPdfApp`, so the rotation always comes from the session metadata (the same values
@@ -34,7 +39,8 @@ import com.kn.jpgtopdf.domain.model.ImageItem
  */
 class ImageAdapter(
     private val onRemoveClick: (id: String) -> Unit,
-    private val onRotateClick: (id: String) -> Unit
+    private val onRotateClick: (id: String) -> Unit,
+    private val onImageClick: (id: String) -> Unit
 ) : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(CellDiff) {
 
     /** [number] is the 1-based position shown in the corner badge. */
@@ -88,7 +94,8 @@ class ImageAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val holder = ViewHolder(ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false))
         holder.setOnRemoveClick { position -> idAt(position)?.let(onRemoveClick) }
-        holder.setOnRotateClick { position -> idAt(position)?.let(onRotateClick) }
+        holder.setOnRotateClick { position -> validIdAt(position)?.let(onRotateClick) }
+        holder.setOnImageClick { position -> validIdAt(position)?.let(onImageClick) }
         return holder
     }
 
@@ -96,9 +103,14 @@ class ImageAdapter(
      * Image id for a click at [position], or null if the click must be ignored: during a drag,
      * or when the holder is animating out after a removal and its position is gone.
      */
-    private fun idAt(position: Int): String? =
+    private fun idAt(position: Int): String? = imageAt(position)?.id
+
+    /** Like [idAt], but also null for an invalid image (no rotation, no viewer). */
+    private fun validIdAt(position: Int): String? = imageAt(position)?.takeIf { it.isValid }?.id
+
+    private fun imageAt(position: Int): ImageItem? =
         if (drag == null && position != RecyclerView.NO_POSITION && position < itemCount) {
-            getItem(position).image.id
+            getItem(position).image
         } else {
             null
         }
@@ -111,7 +123,7 @@ class ImageAdapter(
         if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_NUMBER || it == PAYLOAD_ROTATION }) {
             // Only the position and/or rotation changed: same item, same holder.
             val cell = getItem(position)
-            holder.bindNumber(cell.number)
+            holder.bindNumber(cell)
             if (PAYLOAD_ROTATION in payloads) holder.bindThumbnail(cell.image, keepCurrent = true)
         } else {
             onBindViewHolder(holder, position)
@@ -128,9 +140,22 @@ class ImageAdapter(
             binding.buttonRotate.setOnClickListener { onClick(bindingAdapterPosition) }
         }
 
+        fun setOnImageClick(onClick: (position: Int) -> Unit) {
+            binding.root.setOnClickListener { onClick(bindingAdapterPosition) }
+        }
+
         fun bind(cell: Cell) {
-            bindNumber(cell.number)
+            bindValidity(cell.image.isValid)
+            bindNumber(cell)
             bindThumbnail(cell.image, keepCurrent = false)
+        }
+
+        private fun bindValidity(isValid: Boolean) {
+            binding.imageThumbnail.alpha = if (isValid) 1f else INVALID_ALPHA
+            binding.textInvalid.isVisible = !isValid
+            binding.buttonRotate.isEnabled = isValid
+            // Also removes the ripple, so an invalid cell does not look tappable.
+            binding.root.isClickable = isValid
         }
 
         /**
@@ -141,6 +166,12 @@ class ImageAdapter(
          */
         fun bindThumbnail(image: ImageItem, keepCurrent: Boolean) {
             val view = binding.imageThumbnail
+            if (!image.isValid) {
+                // Unreadable or unsupported file: never handed to the decoder.
+                view.dispose()
+                view.setImageDrawable(null)
+                return
+            }
             val current = if (keepCurrent) view.drawable else null
             view.load(image.uri.toUri()) {
                 if (image.totalRotation != 0) transformations(RotateTransformation(image.totalRotation))
@@ -148,26 +179,18 @@ class ImageAdapter(
             }
         }
 
-        fun bindNumber(number: Int) {
+        fun bindNumber(cell: Cell) {
             val context = binding.root.context
+            val number = cell.number
             binding.textNumber.text = context.getString(R.string.manage_item_number, number)
-            binding.imageThumbnail.contentDescription =
-                context.getString(R.string.manage_item_description, number)
+            binding.imageThumbnail.contentDescription = context.getString(
+                if (cell.image.isValid) R.string.manage_item_description else R.string.manage_item_invalid_description,
+                number
+            )
             binding.buttonRemove.contentDescription =
                 context.getString(R.string.manage_remove_description, number)
             binding.buttonRotate.contentDescription =
                 context.getString(R.string.manage_rotate_description, number)
-        }
-    }
-
-    /** Rotates the decoded (cell-sized) bitmap clockwise by [degrees] (90, 180 or 270). */
-    private class RotateTransformation(private val degrees: Int) : Transformation() {
-
-        override val cacheKey: String = "rotate-$degrees"
-
-        override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-            val matrix = Matrix().apply { setRotate(degrees.toFloat()) }
-            return Bitmap.createBitmap(input, 0, 0, input.width, input.height, matrix, true)
         }
     }
 
@@ -187,5 +210,21 @@ class ImageAdapter(
     private companion object {
         const val PAYLOAD_NUMBER = "number"
         const val PAYLOAD_ROTATION = "rotation"
+        const val INVALID_ALPHA = 0.38f
+    }
+}
+
+/**
+ * Rotates the decoded bitmap clockwise by [degrees] (90, 180 or 270). Applied after Coil has
+ * decoded at the requested size (cell or screen), so the full-size file is never rotated.
+ * Shared by the grid and the image viewer dialog.
+ */
+internal class RotateTransformation(private val degrees: Int) : Transformation() {
+
+    override val cacheKey: String = "rotate-$degrees"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val matrix = Matrix().apply { setRotate(degrees.toFloat()) }
+        return Bitmap.createBitmap(input, 0, 0, input.width, input.height, matrix, true)
     }
 }

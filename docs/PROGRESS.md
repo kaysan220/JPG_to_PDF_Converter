@@ -2,14 +2,14 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T2.6
+**Task berikutnya:** T3.1
 
 ## Ringkasan milestone
 | Milestone | Status |
 |---|---|
 | M0 — Inisialisasi | ✅ |
 | M1 — Beranda & Impor | ✅ |
-| M2 — Kelola Gambar | 🔄 |
+| M2 — Kelola Gambar | ✅ |
 | M3 — Engine PDF | ⬜ |
 | M4 — Pengaturan & Pratinjau | ⬜ |
 | M5 — Ekspor | ⬜ |
@@ -33,7 +33,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T2.3 | Drag & drop urutan | ✅ |
 | T2.4 | Urutkan otomatis | ✅ |
 | T2.5 | Putar 90° & rotasi EXIF | ✅ |
-| T2.6 | Penanda tidak valid & lihat gambar | ⬜ |
+| T2.6 | Penanda tidak valid & lihat gambar | ✅ |
 | T3.1 | Model PdfSettings | ⬜ |
 | T3.2 | CalculatePageLayoutUseCase + unit test | ⬜ |
 | T3.3 | BitmapDecoder | ⬜ |
@@ -58,6 +58,28 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T2.6 — Penanda tidak valid & lihat gambar — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: - (task tanpa unit test); `testDebugUnitTest` ✅ BUILD SUCCESSFUL sebagai cek regresi
+- Uji manual (emulator API 37). Dibuat 2 file rusak di `/sdcard/Pictures/broken/` (dibiarkan untuk T7.1): `broken.jpg` (teks 13 byte) dan `truncated.jpg` (2 KB pertama `exif6_portrait.jpg`); perlu `content call --uri content://media --method scan_volume --arg external_primary` agar muncul di picker.
+  - Impor kedua file rusak (Beranda → File, lalu FAB → File): keduanya `isValid = false`, sel redup + ikon peringatan + "Tidak bisa dibaca", tombol putar nonaktif, hapus tetap aktif ✅. Info "2 gambar tidak bisa dibaca dan akan dilewati" di atas Lanjut; Lanjut nonaktif selama semua gambar tidak valid ✅. Ketuk sel tidak valid → tidak terjadi apa-apa ✅. **Tidak ada crash** ✅
+  - Tambah `exif6_portrait.jpg` → Lanjut aktif, info tetap 2 ✅. Ketuk → dialog "Gambar 3" dengan gambar tegak (EXIF 6 diterapkan lewat `totalRotation`), sama dengan thumbnail ✅
+  - Rotasi layar ke lanskap saat dialog terbuka → dialog dibuka ulang, gambar muat di layar; kembali ke potret → tetap terbuka ✅
+  - Putar gambar 3 sekali → buka dialog: orientasi sama dengan thumbnail (EXIF + putaran pengguna) ✅
+  - `logcat -b crash` tanpa entri aplikasi ini ✅. Rotasi otomatis emulator dikembalikan ke 1.
+- File baru: `res/layout/dialog_image_viewer.xml`, `res/drawable/ic_warning.xml`
+- File diubah: `res/layout/item_image.xml`, `ui/manage/ImageAdapter.kt`, `ui/manage/ManageFragment.kt`, `res/values/strings.xml`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `res/layout/fragment_manage.xml`: TextView info tidak valid di atas Lanjut (langkah 2 tidak bisa tanpa mengubah layout layar).
+  - `res/values/dimens.xml`: `viewer_min_height` (spec 04 melarang ukuran hardcode).
+  - `res/drawable/ic_warning.xml` (baru): ikon peringatan (vektor Material, tanpa dependency baru).
+- Catatan:
+  - **Item tidak valid** tidak pernah diberikan ke Coil (`dispose()` + drawable null), jadi file rusak tidak di-decode sama sekali. Thumbnail `alpha` 0.38 (latar redup), `text_invalid` (ikon + label, compound drawable), tombol putar `isEnabled = false`, kartu `isClickable = false` (tanpa ripple). `contentDescription` = "Gambar n, tidak bisa dibaca". Status valid tidak pernah berubah untuk id yang sama, jadi payload `number`/`rotation` tidak perlu menyentuhnya.
+  - Klik putar & klik kartu lewat `validIdAt` (null saat drag, posisi basi, atau item tidak valid); hapus tetap lewat `idAt`. Callback baru `ImageAdapter(onImageClick)`.
+  - **Dialog lihat gambar** (`MaterialAlertDialogBuilder` + `dialog_image_viewer.xml`, judul "Gambar n", tombol Tutup): Coil dengan ukuran eksplisit = ukuran layar (`Scale.FIT`), sehingga hanya bitmap seukuran layar yang di-decode. Rotasi `totalRotation` lewat `RotateTransformation` yang kini `internal` top-level di `ImageAdapter.kt` (dipakai grid & dialog, satu implementasi). Untuk 90/270 kotak decode ditukar (tinggi×lebar) karena Coil menentukan ukuran sebelum rotasi. `maxHeight` ImageView = 60% tinggi layar agar judul & tombol tetap muat di lanskap.
+  - Dialog bukan DialogFragment (tidak ada file baru di daftar "File"): id gambar disimpan di `onSaveInstanceState` (`viewer_image_id`), dialog ditutup di `onDestroyView` (tanpa window leak, listener dilepas dulu agar id tidak terhapus) dan dibuka ulang di `onViewCreated`. Jika gambar sudah tidak ada/tidak valid, tidak dibuka.
+  - `truncated.jpg` ternyata gagal di decode bounds (header EXIF > 2 KB), jadi tidak valid di `ImageMetadataReader`. Kasus "bounds terbaca tapi decode penuh gagal" tidak diuji; Coil hanya menampilkan sel kosong (error tidak melempar), dan engine PDF (M3) tetap wajib menangani gagal decode sendiri.
 
 ### T2.5 — Putar 90° & rotasi EXIF — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

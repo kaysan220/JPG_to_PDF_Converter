@@ -18,6 +18,24 @@
             android:background="?attr/colorSurfaceContainerHighest"
             android:scaleType="fitCenter" />
 
+        <!-- Invalid image (isValid = false): thumbnail dimmed in code + warning icon and label.
+             Not announced separately; the thumbnail's description already says it. -->
+        <TextView
+            android:id="@+id/text_invalid"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:drawablePadding="@dimen/manage_grid_spacing"
+            android:gravity="center"
+            android:importantForAccessibility="no"
+            android:padding="@dimen/spacing_small"
+            android:text="@string/manage_item_invalid"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:textColor="?attr/colorError"
+            android:visibility="gone"
+            app:drawableTint="?attr/colorError"
+            app:drawableTopCompat="@drawable/ic_warning" />
+
         <com.google.android.material.card.MaterialCardView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
