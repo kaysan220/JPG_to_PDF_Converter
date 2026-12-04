@@ -29,6 +29,7 @@
     <string name="manage_item_number">%1$d</string>
     <string name="manage_item_description">Gambar %1$d</string>
     <string name="manage_remove_description">Hapus gambar %1$d</string>
+    <string name="manage_rotate_description">Putar gambar %1$d</string>
     <string name="manage_image_removed">Gambar dihapus</string>
     <string name="manage_action_add">Tambah</string>
     <string name="manage_empty_title">Belum ada gambar</string>

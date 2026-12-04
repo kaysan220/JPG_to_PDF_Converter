@@ -491,6 +491,46 @@ class SessionViewModelTest {
         assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
     }
 
+    // --- Rotate ---
+
+    @Test
+    fun rotateImage_fourTimes_returnsToOriginal_andKeepsExif() = runTest(dispatcher) {
+        val items = listOf(
+            sampleItem(id = "a", uri = "content://x/1").copy(exifRotation = 90),
+            sampleItem(id = "b", uri = "content://x/2")
+        )
+        val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
+        val vm = SessionViewModel(handle, useCase, tempFiles)
+
+        val seen = mutableListOf<Int>()
+        repeat(4) {
+            vm.rotateImage("a")
+            seen += vm.state.value.images[0].totalRotation
+        }
+        assertEquals(listOf(180, 270, 0, 90), seen)
+        assertEquals(items, vm.state.value.images)
+    }
+
+    @Test
+    fun rotateImage_unknownId_doesNothing() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1")
+        val before = vm.state.value.images
+        vm.rotateImage("nope")
+        assertEquals(before, vm.state.value.images)
+    }
+
+    @Test
+    fun rotateImage_isSavedToSavedStateHandle() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles)
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.rotateImage(vm.state.value.images[0].id)
+        val restored = SessionViewModel(handle, useCase, tempFiles)
+        assertEquals(90, restored.state.value.images[0].userRotation)
+    }
+
     // --- ImageItemsCodec ---
 
     @Test

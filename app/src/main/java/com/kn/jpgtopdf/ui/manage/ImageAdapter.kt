@@ -1,5 +1,7 @@
 package com.kn.jpgtopdf.ui.manage
 
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.net.toUri
@@ -7,6 +9,10 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
+import coil3.request.placeholder
+import coil3.request.transformations
+import coil3.size.Size
+import coil3.transform.Transformation
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.ItemImageBinding
 import com.kn.jpgtopdf.domain.model.ImageItem
@@ -14,7 +20,12 @@ import com.kn.jpgtopdf.domain.model.ImageItem
 /**
  * Grid of session images. Display only: the list is never modified here,
  * every change comes from `SessionViewModel` through [submitImages].
- * Clicks only report the image id; [onRemoveClick] goes to `SessionViewModel.removeImage`.
+ * Clicks only report the image id; [onRemoveClick] goes to `SessionViewModel.removeImage`,
+ * [onRotateClick] to `SessionViewModel.rotateImage`.
+ *
+ * Thumbnails are shown with `ImageItem.totalRotation`. Coil's own EXIF handling is turned off
+ * in `JpgToPdfApp`, so the rotation always comes from the session metadata (the same values
+ * the PDF uses).
  *
  * Drag (see [ImageDragCallback]) reorders the displayed cells locally for the animation only;
  * numbers stay unchanged until the drop is committed through the ViewModel and the new list
@@ -22,7 +33,8 @@ import com.kn.jpgtopdf.domain.model.ImageItem
  * the drag ends, so they cannot interrupt it.
  */
 class ImageAdapter(
-    private val onRemoveClick: (id: String) -> Unit
+    private val onRemoveClick: (id: String) -> Unit,
+    private val onRotateClick: (id: String) -> Unit
 ) : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(CellDiff) {
 
     /** [number] is the 1-based position shown in the corner badge. */
@@ -75,23 +87,32 @@ class ImageAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val holder = ViewHolder(ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false))
-        holder.setOnRemoveClick { position ->
-            // The holder may be animating out after a removal: ignore positions that are gone.
-            if (drag == null && position != RecyclerView.NO_POSITION && position < itemCount) {
-                onRemoveClick(getItem(position).image.id)
-            }
-        }
+        holder.setOnRemoveClick { position -> idAt(position)?.let(onRemoveClick) }
+        holder.setOnRotateClick { position -> idAt(position)?.let(onRotateClick) }
         return holder
     }
+
+    /**
+     * Image id for a click at [position], or null if the click must be ignored: during a drag,
+     * or when the holder is animating out after a removal and its position is gone.
+     */
+    private fun idAt(position: Int): String? =
+        if (drag == null && position != RecyclerView.NO_POSITION && position < itemCount) {
+            getItem(position).image.id
+        } else {
+            null
+        }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         holder.bind(getItem(position))
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: List<Any>) {
-        if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_NUMBER }) {
-            // Only the position changed: update the badge without reloading the thumbnail.
-            holder.bindNumber(getItem(position).number)
+        if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_NUMBER || it == PAYLOAD_ROTATION }) {
+            // Only the position and/or rotation changed: same item, same holder.
+            val cell = getItem(position)
+            holder.bindNumber(cell.number)
+            if (PAYLOAD_ROTATION in payloads) holder.bindThumbnail(cell.image, keepCurrent = true)
         } else {
             onBindViewHolder(holder, position)
         }
@@ -103,10 +124,28 @@ class ImageAdapter(
             binding.buttonRemove.setOnClickListener { onClick(bindingAdapterPosition) }
         }
 
+        fun setOnRotateClick(onClick: (position: Int) -> Unit) {
+            binding.buttonRotate.setOnClickListener { onClick(bindingAdapterPosition) }
+        }
+
         fun bind(cell: Cell) {
             bindNumber(cell.number)
-            // Coil sizes the request to the ImageView, so only a cell-sized bitmap is decoded.
-            binding.imageThumbnail.load(cell.image.uri.toUri())
+            bindThumbnail(cell.image, keepCurrent = false)
+        }
+
+        /**
+         * Loads the thumbnail rotated by `totalRotation`. Coil sizes the request to the ImageView,
+         * so only a cell-sized bitmap is decoded and rotated, never the full-size file.
+         * [keepCurrent] keeps the previous picture on screen while the new rotation loads
+         * (same item only), so rotating does not flash an empty cell.
+         */
+        fun bindThumbnail(image: ImageItem, keepCurrent: Boolean) {
+            val view = binding.imageThumbnail
+            val current = if (keepCurrent) view.drawable else null
+            view.load(image.uri.toUri()) {
+                if (image.totalRotation != 0) transformations(RotateTransformation(image.totalRotation))
+                placeholder(current)
+            }
         }
 
         fun bindNumber(number: Int) {
@@ -116,6 +155,19 @@ class ImageAdapter(
                 context.getString(R.string.manage_item_description, number)
             binding.buttonRemove.contentDescription =
                 context.getString(R.string.manage_remove_description, number)
+            binding.buttonRotate.contentDescription =
+                context.getString(R.string.manage_rotate_description, number)
+        }
+    }
+
+    /** Rotates the decoded (cell-sized) bitmap clockwise by [degrees] (90, 180 or 270). */
+    private class RotateTransformation(private val degrees: Int) : Transformation() {
+
+        override val cacheKey: String = "rotate-$degrees"
+
+        override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+            val matrix = Matrix().apply { setRotate(degrees.toFloat()) }
+            return Bitmap.createBitmap(input, 0, 0, input.width, input.height, matrix, true)
         }
     }
 
@@ -125,11 +177,15 @@ class ImageAdapter(
 
         override fun areContentsTheSame(oldItem: Cell, newItem: Cell): Boolean = oldItem == newItem
 
-        override fun getChangePayload(oldItem: Cell, newItem: Cell): Any? =
-            if (oldItem.image == newItem.image) PAYLOAD_NUMBER else null
+        override fun getChangePayload(oldItem: Cell, newItem: Cell): Any? = when {
+            oldItem.image == newItem.image -> PAYLOAD_NUMBER
+            oldItem.image.copy(userRotation = newItem.image.userRotation) == newItem.image -> PAYLOAD_ROTATION
+            else -> null
+        }
     }
 
     private companion object {
         const val PAYLOAD_NUMBER = "number"
+        const val PAYLOAD_ROTATION = "rotation"
     }
 }

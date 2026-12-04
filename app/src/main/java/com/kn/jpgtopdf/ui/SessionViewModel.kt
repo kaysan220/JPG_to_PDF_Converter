@@ -189,6 +189,14 @@ class SessionViewModel(
         updateImages { sortImages(it, order) }
     }
 
+    /**
+     * Rotates image [id] a further 90° clockwise (`userRotation` 0 → 90 → 180 → 270 → 0).
+     * Unknown ids are ignored.
+     */
+    fun rotateImage(id: String) {
+        updateImages { ImageListOps.rotate(it, id) }
+    }
+
     /** Makes the pending removal final and deletes its camera temp file, if any. */
     private fun finalizeRemoval() {
         val removed = lastRemoved ?: return

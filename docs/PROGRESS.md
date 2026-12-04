@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T2.5
+**Task berikutnya:** T2.6
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -32,7 +32,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T2.2 | Hapus & tambah gambar | ✅ |
 | T2.3 | Drag & drop urutan | ✅ |
 | T2.4 | Urutkan otomatis | ✅ |
-| T2.5 | Putar 90° & rotasi EXIF | ⬜ |
+| T2.5 | Putar 90° & rotasi EXIF | ✅ |
 | T2.6 | Penanda tidak valid & lihat gambar | ⬜ |
 | T3.1 | Model PdfSettings | ⬜ |
 | T3.2 | CalculatePageLayoutUseCase + unit test | ⬜ |
@@ -58,6 +58,30 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T2.5 — Putar 90° & rotasi EXIF — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 85 test, 0 gagal (`SessionViewModelTest` kini 39: +3 untuk `rotateImage`)
+- Uji manual (emulator API 37, kamera bawaan `com.android.camera2`):
+  - Kamera emulator menulis piksel yang sudah tegak dengan EXIF Orientation = 1, jadi tidak menguji EXIF. Karena itu dibuat JPEG uji yang meniru kamera ponsel: foto kamera diputar 90° ke kiri (piksel lanskap 1920×1440) + tag Orientation = 6, di `/sdcard/Pictures/exif/exif6_portrait.jpg` (dibiarkan untuk task berikutnya).
+  - Ambil Foto → Kelola: foto kamera tampil tegak, sama dengan pratinjau kamera ✅
+  - Tambah → File → `exif6_portrait.jpg`: tampil tegak (potret), tidak terputar dua kali ✅
+  - Putar gambar 2: 90° (atas di kanan) → 180° (terbalik) → 270° → 4× kembali ke posisi semula ✅. Tidak ada sel kosong sesaat saat memutar.
+  - Putar gambar 1 lalu rotasi layar ke lanskap: rotasi tetap ✅. `logcat -b crash` tanpa entri aplikasi ini ✅. Rotasi otomatis emulator dikembalikan ke 1.
+- File baru: `res/drawable/ic_rotate_right.xml`
+- File diubah: `res/layout/item_image.xml`, `ui/manage/ImageAdapter.kt`, `ui/SessionViewModel.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `JpgToPdfApp.kt`: kini `SingletonImageLoader.Factory` dengan `bitmapFactoryExifOrientationStrategy(IGNORE)`. Di Coil 3.6 strategi EXIF **hanya bisa diatur di level `ImageLoader`**, tidak per request (dicek di source Coil). Tanpa ini Coil sudah memutar JPEG sesuai EXIF, lalu `totalRotation` memutarnya lagi (dua kali).
+  - `ui/manage/ManageFragment.kt`: meneruskan `onRotateClick` → `session.rotateImage(id)`.
+  - `res/values/strings.xml`: `manage_rotate_description` ("Putar gambar %1$d").
+  - `res/drawable/ic_rotate_right.xml` (baru): ikon tombol putar (vektor Material, tanpa dependency baru).
+  - `test/.../ui/SessionViewModelTest.kt`: test untuk aksi baru.
+- Catatan:
+  - `SessionViewModel.rotateImage(id)` → `ImageListOps.rotate` (`userRotation` +90, 270 → 0; `exifRotation` tidak disentuh), tersimpan ke `SavedStateHandle` seperti operasi lain. Id tidak dikenal diabaikan.
+  - **Satu sumber rotasi:** thumbnail selalu memakai `ImageItem.totalRotation` (EXIF dari `ImageMetadataReader` + putaran pengguna); EXIF bawaan Coil dimatikan untuk seluruh aplikasi. Jadi tampilan selalu sama dengan nilai yang dipakai engine PDF (M3), juga untuk PNG/WebP ber-EXIF yang sebelumnya diperlakukan berbeda oleh Coil/`ImageDecoder`. Efek samping: Coil memakai `BitmapFactory` (bukan `ImageDecoder`) di API 29+, tidak masalah karena gambar animasi tidak didukung. **T2.6 (dialog lihat gambar) wajib memakai `totalRotation` juga**, karena Coil tidak lagi memutar gambar.
+  - Rotasi diterapkan lewat `RotateTransformation` (private di `ImageAdapter`) pada bitmap hasil decode yang **sudah seukuran sel**, bukan file penuh. Rotasi 0 tidak memakai transformasi (cache key sama seperti sebelumnya). `cacheKey` = `rotate-<derajat>`, jadi tiap rotasi punya entri memory cache sendiri.
+  - `DiffUtil`: jika hanya `userRotation` yang berubah → payload `rotation`; holder yang sama dipakai ulang (tanpa animasi crossfade) dan thumbnail dimuat ulang dengan drawable lama sebagai placeholder, sehingga tidak ada kedipan sel kosong. Payload `number` tetap seperti T2.1.
+  - Tombol putar `IconButton.Filled.Tonal` di pojok kanan bawah sel (kanan atas = hapus). Klik diabaikan saat drag atau jika posisi sudah tidak valid (helper `idAt` dipakai bersama tombol hapus).
 
 ### T2.4 — Urutkan otomatis — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

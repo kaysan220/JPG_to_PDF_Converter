@@ -51,6 +51,15 @@
             android:layout_margin="@dimen/manage_grid_spacing"
             app:icon="@drawable/ic_delete" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_rotate"
+            style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="@dimen/manage_grid_spacing"
+            app:icon="@drawable/ic_rotate_right" />
+
     </FrameLayout>
 
 </com.google.android.material.card.MaterialCardView>

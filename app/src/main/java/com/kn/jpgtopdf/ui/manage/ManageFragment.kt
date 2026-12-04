@@ -39,7 +39,10 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
     private val imageSources = ImageSourceLauncher(this, { session }, ::showMessage)
 
-    private val adapter = ImageAdapter(onRemoveClick = { id -> session.removeImage(id) })
+    private val adapter = ImageAdapter(
+        onRemoveClick = { id -> session.removeImage(id) },
+        onRotateClick = { id -> session.rotateImage(id) }
+    )
 
     // Holds the RecyclerView, so it lives with the view, not the Fragment.
     private var itemTouchHelper: ItemTouchHelper? = null
