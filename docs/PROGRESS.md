@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T3.4
+**Task berikutnya:** T3.5
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -37,7 +37,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T3.1 | Model PdfSettings | ✅ |
 | T3.2 | CalculatePageLayoutUseCase + unit test | ✅ |
 | T3.3 | BitmapDecoder | ✅ |
-| T3.4 | PdfGenerator & PdfRepository | ⬜ |
+| T3.4 | PdfGenerator & PdfRepository | ✅ |
 | T3.5 | Uji ukuran file per kualitas | ⬜ |
 | T4.1 | Layar Pengaturan (UI & state) | ⬜ |
 | T4.2 | Aturan opsi nonaktif & validasi | ⬜ |
@@ -58,6 +58,23 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T3.4 — PdfGenerator & PdfRepository — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: tidak ada unit test baru (Selesai jika: build sukses); `testDebugUnitTest` ✅ BUILD SUCCESSFUL sebagai cek regresi
+- File baru: `data/pdf/PdfGenerator.kt`, `domain/repository/PdfRepository.kt`, `data/repository/PdfRepositoryImpl.kt`, `domain/model/ExportResult.kt`
+- File diubah: `di/AppContainer.kt`, `data/storage/TempFileManager.kt`
+- Catatan:
+  - `ExportResult`/`ExportError` persis sesuai spec 01 §3.
+  - `PdfRepository.generate(images, settings, dpi, forceOnePerPage, output: PdfOutput, onProgress)` → `ExportResult`. `PdfOutput` (di file yang sama) = `Export(fileName)` → `cache/export/<fileName>` (nama lengkap termasuk ekstensi, tanpa path) atau `Preview` → `cache/preview/preview.pdf` (ditimpa). Dijalankan di `dispatchers.default`. `onProgress(halaman, total)` dipanggil dari thread background.
+  - `PdfGenerator.generate(images, settings, dpi, forceOnePerPage, outFile, onProgress): ExportResult` sesuai alur spec 03 §4: `CalculatePageLayoutUseCase` → per halaman `PageInfo(roundToInt)`, latar putih (`drawColor(WHITE)`, PNG transparan di atasnya) → per gambar `fitImage` → `targetPx = ceil(tujuanPt / 72 * dpi)` (ukuran tujuan, termasuk bagian COVER yang ter-clip) → `BitmapDecoder.decode(uri, targetW, targetH, totalRotation)` → `withClip(sel)` + `drawBitmap(..., FILTER_BITMAP_FLAG)` → `recycle()` (di `finally`) → `finishPage` → `onProgress` → `ensureActive()`. Satu bitmap besar dalam satu waktu.
+  - **Penanganan error per gambar (catatan T2.6):** `ImageDecodeException` dan `OutOfMemoryError` ditangkap **terpisah** di sekitar decode/gambar tiap gambar → `Failure(IMAGE_UNREADABLE, nama)` / `Failure(OUT_OF_MEMORY, nama)` (`detail` = `displayName ?: uri`). Gambar yang ukurannya terbaca saat impor tetapi decode penuhnya gagal (decode null/exception, file hilang, izin dicabut) jatuh ke `IMAGE_UNREADABLE`, tanpa crash. Proses berhenti di gambar itu (sel sudah dialokasikan layout, jadi tidak dilewati diam-diam).
+  - Error lain: tidak ada gambar valid → `NO_VALID_IMAGES`; `IOException` saat menulis / file tujuan tidak bisa dibuat → `WRITE_FAILED`; OOM di luar gambar → `OUT_OF_MEMORY`; exception lain → `UNKNOWN`.
+  - `PdfDocument.close()` selalu di `finally`; file tujuan dihapus jika tidak selesai (gagal atau batal). `CancellationException` diteruskan (bukan dikembalikan sebagai `ExportResult.Cancelled`) agar structured concurrency tetap benar; pemetaan ke `Cancelled` tugas pemanggil (use case/ViewModel, M5).
+  - `Paint` dibuat per panggilan, sehingga pratinjau & ekspor aman berjalan bersamaan pada satu `PdfGenerator`.
+  - `TempFileManager`: `exportFile(fileName)` (menolak nama kosong, `.`/`..`, `/`, `\`, dan cek canonical parent) dan `previewFile()`; keduanya membuat folder jika perlu. Pembersihan folder export/preview belum ditambahkan (T5.2/T5.6). Tidak ditambahkan ke `TempFileRepository` karena hanya dipakai lapisan data. Path FileProvider untuk `export/` menyusul di T5.5.
+  - `AppContainer`: `TempFileManager` kini satu instance privat yang dibagi `tempFileRepository` dan `pdfRepository` baru.
+  - Batasan: JPEG terpotong yang tetap menghasilkan bitmap parsial dari `BitmapFactory` (tanpa error) tidak bisa dideteksi dan akan tergambar sebagian. Uji instrumentasi engine di T3.5.
 
 ### T3.3 — BitmapDecoder — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

@@ -3,11 +3,16 @@ package com.kn.jpgtopdf.di
 import android.content.Context
 import com.kn.jpgtopdf.core.DefaultDispatcherProvider
 import com.kn.jpgtopdf.core.DispatcherProvider
+import com.kn.jpgtopdf.data.image.BitmapDecoder
 import com.kn.jpgtopdf.data.image.ImageMetadataReader
+import com.kn.jpgtopdf.data.pdf.PdfGenerator
 import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
+import com.kn.jpgtopdf.data.repository.PdfRepositoryImpl
 import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.domain.repository.ImageRepository
+import com.kn.jpgtopdf.domain.repository.PdfRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
+import com.kn.jpgtopdf.domain.usecase.CalculatePageLayoutUseCase
 
 /**
  * Manual dependency container (no Hilt, see DECISIONS D19). One instance per process,
@@ -29,7 +34,21 @@ class AppContainer(context: Context) {
         )
     }
 
-    val tempFileRepository: TempFileRepository by lazy {
+    // One instance shared by the temp-file contract and the PDF repository.
+    private val tempFileManager: TempFileManager by lazy {
         TempFileManager(appContext, dispatchers)
+    }
+
+    val tempFileRepository: TempFileRepository get() = tempFileManager
+
+    val pdfRepository: PdfRepository by lazy {
+        PdfRepositoryImpl(
+            pdfGenerator = PdfGenerator(
+                bitmapDecoder = BitmapDecoder(appContext.contentResolver),
+                calculatePageLayout = CalculatePageLayoutUseCase()
+            ),
+            tempFileManager = tempFileManager,
+            dispatchers = dispatchers
+        )
     }
 }

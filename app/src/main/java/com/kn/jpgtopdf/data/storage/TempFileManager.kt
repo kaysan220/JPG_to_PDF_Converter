@@ -17,6 +17,7 @@ import java.util.Locale
  *
  * Camera photos live in `cache/camera/IMG_<timestamp>.jpg` and are exposed as
  * `content://<applicationId>.fileprovider/camera/<name>` (see `res/xml/file_paths.xml`).
+ * Generated PDFs live in `cache/export/` and `cache/preview/` (spec 03 §9).
  */
 class TempFileManager(
     context: Context,
@@ -29,6 +30,38 @@ class TempFileManager(
     private val authority = "${appContext.packageName}.fileprovider"
 
     private val cameraDir: File get() = File(appContext.cacheDir, CAMERA_DIR)
+    private val exportDir: File get() = File(appContext.cacheDir, EXPORT_DIR)
+    private val previewDir: File get() = File(appContext.cacheDir, PREVIEW_DIR)
+
+    /**
+     * File `cache/export/<fileName>` for a generated PDF, creating the folder if needed.
+     * Returns null if [fileName] is not a plain file name or the folder cannot be created.
+     * Blocking: call from a background dispatcher.
+     */
+    fun exportFile(fileName: String): File? {
+        if (fileName.isBlank() || fileName == "." || fileName == ".." ||
+            fileName.contains('/') || fileName.contains('\\')
+        ) return null
+        val dir = ensureDir(exportDir) ?: return null
+        val file = File(dir, fileName)
+        return try {
+            if (file.canonicalFile.parentFile == dir.canonicalFile) file else null
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    /**
+     * The single preview file `cache/preview/preview.pdf` (overwritten on each preview),
+     * creating the folder if needed. Blocking: call from a background dispatcher.
+     */
+    fun previewFile(): File? = ensureDir(previewDir)?.let { File(it, PREVIEW_FILE_NAME) }
+
+    private fun ensureDir(dir: File): File? = try {
+        if (dir.isDirectory || dir.mkdirs()) dir else null
+    } catch (_: SecurityException) {
+        null
+    }
 
     override suspend fun createCameraFile(): String? = withContext(dispatchers.io) {
         try {
@@ -95,6 +128,9 @@ class TempFileManager(
     private companion object {
         /** Must match the `path` of the camera entry in `res/xml/file_paths.xml`. */
         const val CAMERA_DIR = "camera"
+        const val EXPORT_DIR = "export"
+        const val PREVIEW_DIR = "preview"
+        const val PREVIEW_FILE_NAME = "preview.pdf"
         const val MAX_NAME_ATTEMPTS = 100
         val TIMESTAMP_FORMAT: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.US)
