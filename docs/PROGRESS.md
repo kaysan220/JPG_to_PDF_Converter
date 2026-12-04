@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T3.3
+**Task berikutnya:** T3.4
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -36,7 +36,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T2.6 | Penanda tidak valid & lihat gambar | ✅ |
 | T3.1 | Model PdfSettings | ✅ |
 | T3.2 | CalculatePageLayoutUseCase + unit test | ✅ |
-| T3.3 | BitmapDecoder | ⬜ |
+| T3.3 | BitmapDecoder | ✅ |
 | T3.4 | PdfGenerator & PdfRepository | ⬜ |
 | T3.5 | Uji ukuran file per kualitas | ⬜ |
 | T4.1 | Layar Pengaturan (UI & state) | ⬜ |
@@ -58,6 +58,20 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T3.3 — BitmapDecoder — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: tidak ada unit test untuk task ini (Selesai jika: build sukses)
+- File baru: `data/image/BitmapDecoder.kt`
+- File diubah: -
+- Catatan:
+  - `BitmapDecoder(contentResolver).decode(uri: Uri, targetW, targetH, rotation): Bitmap`. Blocking, panggil dari background dispatcher. Belum di-wire di `AppContainer` (dilakukan di T3.4 bersama `PdfGenerator`).
+  - `targetW/targetH` dalam orientasi **akhir** (setelah rotasi, sama dengan `orientedWidth/Height`); untuk 90°/270° target ditukar sebelum menghitung sample size terhadap dimensi mentah.
+  - Langkah sesuai spec 03 §4: bounds → `inSampleSize` pangkat 2 terbesar yang hasilnya masih ≥ target di kedua sisi → decode `ARGB_8888` → skala (hanya memperkecil, skala = max(rasio lebar, rasio tinggi) agar kedua sisi ≥ target) dan rotasi digabung dalam **satu** `Matrix` + `Bitmap.createBitmap` (menghemat satu bitmap antara) → bitmap sumber langsung di-recycle. Jika tidak perlu skala & rotasi 0, bitmap hasil decode dikembalikan langsung.
+  - Target ≤ 0 di-clamp ke 1. Rotasi dinormalisasi ke 0/90/180/270 (nilai negatif/>360 aman).
+  - `ImageDecodeException(uri, message, cause)` (di file yang sama) dilempar jika stream tidak bisa dibuka (file hilang, izin dicabut), bounds ≤ 0, atau decode menghasilkan null/exception. `OutOfMemoryError` **tidak** ditangkap (diteruskan ke pemanggil; jika terjadi saat `createBitmap`, bitmap sumber di-recycle dulu). T3.4 memetakan `ImageDecodeException` dan `OutOfMemoryError` ke error masing-masing.
+  - Latar putih untuk PNG transparan menjadi tugas `PdfGenerator` (T3.4), bukan decoder.
+  - Peringatan IDE "never used" untuk `BitmapDecoder` wajar sampai T3.4.
 
 ### T3.2 — CalculatePageLayoutUseCase + unit test — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
