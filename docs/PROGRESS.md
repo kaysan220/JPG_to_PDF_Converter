@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T2.2
+**Task berikutnya:** T2.3
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -29,7 +29,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T1.4 | Beranda: impor galeri & file | ✅ |
 | T1.5 | Kamera & FileProvider | ✅ |
 | T2.1 | Grid thumbnail | ✅ |
-| T2.2 | Hapus & tambah gambar | ⬜ |
+| T2.2 | Hapus & tambah gambar | ✅ |
 | T2.3 | Drag & drop urutan | ⬜ |
 | T2.4 | Urutkan otomatis | ⬜ |
 | T2.5 | Putar 90° & rotasi EXIF | ⬜ |
@@ -58,6 +58,36 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T2.2 — Hapus & tambah gambar — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 61 test, 0 gagal (`SessionViewModelTest` kini 31: +9 untuk hapus/urungkan)
+- Uji manual (emulator API 37, kamera bawaan `com.android.camera2`):
+  - Beranda → Ambil Foto lewat helper baru → Kelola "1 gambar" ✅
+  - FAB Tambah → menu Galeri / File / Kamera ✅; Kamera dari Kelola → foto masuk, tetap di Kelola ("2 gambar"), `ImportFinished` diabaikan ✅
+  - FAB (y 1980–2127) berada di atas tombol Lanjut (y 2190–2316) dan tidak menutupinya; di lanskap juga (FAB 660–807, Lanjut 870–996) ✅
+  - Hapus → Snackbar "Gambar dihapus / Urungkan" muncul di atas Lanjut, FAB bergeser naik ✅. Urungkan → item kembali, file kamera tetap ada setelah Snackbar hilang ✅
+  - Hapus foto kamera tanpa Urungkan → setelah Snackbar habis, file di `cache/camera` terhapus ✅ (sekali terjadi tidak sengaja karena ketukan Urungkan terlambat, lalu diuji ulang dengan sengaja)
+  - Hapus semua → empty state "Belum ada gambar" + tombol Tambah Gambar, FAB disembunyikan, Lanjut nonaktif ✅; Tambah Gambar → File (3 PNG) → "3 gambar" ✅
+  - Rotasi ke lanskap: "3 gambar", 3 kolom ✅. Hapus lalu rotasi saat Snackbar tampil → "2 gambar", tanpa crash ✅
+  - Back ke Beranda → "Lanjutkan (2 gambar)", tidak ada navigasi otomatis dari event basi ✅; `logcat -b crash` kosong ✅. Rotasi otomatis emulator dikembalikan ke 1.
+- File baru: `ui/ImageSourceLauncher.kt`, `res/drawable/ic_delete.xml`, `res/drawable/ic_add.xml`
+- File diubah: `ui/manage/ManageFragment.kt`, `ui/manage/ImageAdapter.kt`, `res/layout/item_image.xml`, `ui/SessionViewModel.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `ui/ImageSourceLauncher.kt` (baru) + `ui/home/HomeFragment.kt`: langkah 3 meminta logika peluncur dipindah ke helper bersama di `ui/`; Beranda kini memakainya sehingga tidak ada duplikasi.
+  - `res/layout/fragment_manage.xml`: FAB, empty state, indikator loading, `CoordinatorLayout`.
+  - `res/values/strings.xml`, `res/values/dimens.xml`, `res/drawable/ic_delete.xml`, `ic_add.xml`: spec 04 melarang teks/ukuran hardcode; ikon belum ada di proyek (tanpa dependency baru).
+  - `test/.../ui/SessionViewModelTest.kt`: test untuk aksi baru.
+- Catatan:
+  - **Helper `ImageSourceLauncher(fragment, session, showMessage)`** dibuat sebagai field Fragment (register activity result sebelum CREATED). Berisi Photo Picker, SAF, `TakePicture`, `takePersistableUriPermission`, `galleryMaxItems()`, dan `PopupMenu` sumber (`showSourceMenu(anchor, includeCamera)`). Beranda: Galeri/File (kamera punya tombol sendiri, sesuai spec 04); Kelola: Galeri/File/Kamera. Tanpa state sendiri; semua hasil ke `SessionViewModel`.
+  - **Event sesi di Kelola:** `ManageFragment` kini meng-collect `session.events` dalam `repeatOnLifecycle(STARTED)`: `ImportFinished` diabaikan, `LaunchCamera` → `launchCamera`, `CameraFileFailed` → Snackbar, `ImageRemoved` → Snackbar Urungkan. Beranda mengabaikan `ImageRemoved`.
+  - **Hapus/urungkan di ViewModel:** `removeImage(id)`, `undoRemove(id)`, `confirmRemove(id)`, event baru `SessionEvent.ImageRemoved(id)`. Satu penghapusan tertunda (`lastRemoved`: item + index); penghapusan baru membuat yang lama final. Urungkan memakai `ImageListOps.add(..., index)` (index di-clamp). File kamera (`isTempFile`) baru dihapus lewat `TempFileRepository.deleteFile` saat penghapusan final. File non-temp tidak pernah dihapus.
+  - Snackbar: `onDismissed` dengan event selain `DISMISS_EVENT_ACTION` (timeout, swipe, Snackbar baru, keluar layar, **rotasi**) → `confirmRemove`. Akibatnya Urungkan tidak tersedia lagi setelah rotasi; daftar tetap benar. `lastRemoved` hanya di memori: jika proses mati sebelum final, file kamera tertinggal di `cache/camera` dan dibersihkan oleh `clearCamera()` (T5.6 / aplikasi dibuka tanpa sesi).
+  - **Tata letak:** area di atas Lanjut adalah `CoordinatorLayout` (RecyclerView, indikator loading, empty state, `ExtendedFloatingActionButton` "Tambah" dengan `layout_dodgeInsetEdges=bottom`). Snackbar dibuat di coordinator ini, sehingga muncul di atas Lanjut dan FAB bergeser naik. RecyclerView `paddingBottom` = `manage_list_bottom_padding` (88dp = FAB 56 + margin 16 + 16) agar baris terakhir bisa di-scroll keluar dari bawah FAB.
+  - Empty state tampil jika daftar kosong dan tidak loading; FAB disembunyikan saat kosong (tombol empty state menggantikannya). FAB & tombol empty state nonaktif saat `isLoading`; `LinearProgressIndicator` di atas grid saat loading (diperlukan agar tambah dari empty state tidak tampak kosong; penyempurnaan state di T6.1).
+  - Item: tombol hapus `Widget.Material3.Button.IconButton.Filled.Tonal` di pojok kanan atas, `contentDescription` "Hapus gambar n" (diperbarui bersama badge via payload). Klik memakai `bindingAdapterPosition` yang dicek terhadap `NO_POSITION`/`itemCount`, sehingga ketukan saat animasi keluar diabaikan; `removeImage` juga mengabaikan id yang tidak dikenal.
+  - Snackbar `LENGTH_LONG` (±2,75 dtk; otomatis lebih lama jika layanan aksesibilitas aktif).
+  - **Untuk T2.3/T2.5:** tombol putar nanti ditempatkan di pojok lain (kanan atas sudah dipakai hapus). Untuk drag, `ImageAdapter` sudah menerima callback per id; pola yang sama bisa dipakai.
 
 ### T2.1 — Grid thumbnail — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

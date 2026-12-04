@@ -291,6 +291,137 @@ class SessionViewModelTest {
         assertEquals(1, tempFiles.files.size)
     }
 
+    // --- Remove & undo ---
+
+    private fun TestScope.vmWithImages(vararg uris: String, isTemp: Boolean = false): SessionViewModel {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        vm.addImages(uris.toList(), isTemp)
+        advanceUntilIdle()
+        return vm
+    }
+
+    private fun SessionViewModel.uris() = state.value.images.map { it.uri }
+
+    @Test
+    fun removeImage_removesItem_andEmitsImageRemoved() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1", "content://x/2", "content://x/3")
+        val events = collectEvents(vm)
+        events.clear() // Drop the buffered ImportFinished.
+        val id = vm.state.value.images[1].id
+
+        vm.removeImage(id)
+        assertEquals(listOf("content://x/1", "content://x/3"), vm.uris())
+        assertEquals(listOf(SessionEvent.ImageRemoved(id)), events)
+    }
+
+    @Test
+    fun removeImage_unknownId_doesNothing() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1")
+        val events = collectEvents(vm)
+        events.clear()
+
+        vm.removeImage("nope")
+        assertEquals(listOf("content://x/1"), vm.uris())
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun undoRemove_restoresOriginalPosition() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1", "content://x/2", "content://x/3")
+        val before = vm.state.value.images
+
+        vm.removeImage(before[1].id)
+        vm.undoRemove(before[1].id)
+        assertEquals(before, vm.state.value.images)
+    }
+
+    @Test
+    fun undoRemove_afterConfirm_doesNothing() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1", "content://x/2")
+        val id = vm.state.value.images[0].id
+
+        vm.removeImage(id)
+        vm.confirmRemove(id)
+        vm.undoRemove(id)
+        assertEquals(listOf("content://x/2"), vm.uris())
+    }
+
+    @Test
+    fun newerRemoval_makesPreviousOneFinal() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1", "content://x/2", "content://x/3")
+        val (a, b) = vm.state.value.images
+
+        vm.removeImage(a.id)
+        vm.removeImage(b.id)
+        vm.undoRemove(a.id) // Too late: only the last removal is undoable.
+        assertEquals(listOf("content://x/3"), vm.uris())
+
+        vm.undoRemove(b.id)
+        assertEquals(listOf("content://x/2", "content://x/3"), vm.uris())
+    }
+
+    @Test
+    fun removeTempFile_deletesFileOnlyWhenFinal() = runTest(dispatcher) {
+        val uri = "content://app.fileprovider/camera/IMG_9.jpg"
+        tempFiles.files[uri] = 1_000L
+        val vm = vmWithImages(uri, isTemp = true)
+        val id = vm.state.value.images.single().id
+
+        vm.removeImage(id)
+        advanceUntilIdle()
+        assertTrue("Kept while undo is possible", uri in tempFiles.files)
+
+        vm.undoRemove(id)
+        advanceUntilIdle()
+        assertTrue(uri in tempFiles.files)
+        assertEquals(listOf(uri), vm.uris())
+
+        vm.removeImage(id)
+        vm.confirmRemove(id)
+        advanceUntilIdle()
+        assertFalse(uri in tempFiles.files)
+    }
+
+    @Test
+    fun removeTempFile_deletedWhenNewerRemovalReplacesIt() = runTest(dispatcher) {
+        val uri = "content://app.fileprovider/camera/IMG_9.jpg"
+        tempFiles.files[uri] = 1_000L
+        val vm = vmWithImages(uri, isTemp = true)
+        vm.addImages(listOf("content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        val (temp, other) = vm.state.value.images
+
+        vm.removeImage(temp.id)
+        vm.removeImage(other.id)
+        advanceUntilIdle()
+        assertFalse(uri in tempFiles.files)
+    }
+
+    @Test
+    fun removeNonTempFile_neverDeletesFile() = runTest(dispatcher) {
+        val uri = "content://x/1"
+        tempFiles.files[uri] = 1_000L // Would be deleted if the temp flag were ignored.
+        val vm = vmWithImages(uri)
+        val id = vm.state.value.images.single().id
+
+        vm.removeImage(id)
+        vm.confirmRemove(id)
+        advanceUntilIdle()
+        assertTrue(uri in tempFiles.files)
+    }
+
+    @Test
+    fun removal_isSavedToSavedStateHandle() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles)
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.removeImage(vm.state.value.images[0].id)
+        val restored = SessionViewModel(handle, useCase, tempFiles)
+        assertEquals(listOf("content://x/2"), restored.uris())
+    }
+
     // --- ImageItemsCodec ---
 
     @Test

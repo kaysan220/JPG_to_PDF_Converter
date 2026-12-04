@@ -2,7 +2,9 @@ package com.kn.jpgtopdf.ui.manage
 
 import android.os.Bundle
 import android.view.View
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -11,9 +13,13 @@ import androidx.navigation.NavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
 import androidx.recyclerview.widget.GridLayoutManager
+import com.google.android.material.snackbar.BaseTransientBottomBar
+import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentManageBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
+import com.kn.jpgtopdf.ui.ImageSourceLauncher
+import com.kn.jpgtopdf.ui.SessionEvent
 import com.kn.jpgtopdf.ui.SessionState
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.launch
@@ -25,7 +31,9 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
     private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
 
-    private val adapter = ImageAdapter()
+    private val imageSources = ImageSourceLauncher(this, { session }, ::showMessage)
+
+    private val adapter = ImageAdapter(onRemoveClick = { id -> session.removeImage(id) })
 
     // setupActionBarWithNavController sets the destination label on every destination change,
     // which can run after this view is already STARTED (e.g. returning from Settings).
@@ -44,6 +52,8 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
             setHasFixedSize(true)
         }
 
+        binding.fabAdd.setOnClickListener { imageSources.showSourceMenu(it, includeCamera = true) }
+        binding.buttonEmptyAdd.setOnClickListener { imageSources.showSourceMenu(it, includeCamera = true) }
         binding.buttonNext.setOnClickListener { navigateToSettings() }
 
         // Invoked immediately with the current destination as well.
@@ -51,7 +61,19 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                session.state.collect(::render)
+                launch { session.state.collect(::render) }
+                // Collected here too, so events raised on this screen are never left in the
+                // buffer for Home (the channel delivers each event to one collector only).
+                launch {
+                    session.events.collect { event ->
+                        when (event) {
+                            is SessionEvent.ImportFinished -> Unit // Already on this screen.
+                            is SessionEvent.LaunchCamera -> imageSources.launchCamera(event.uri)
+                            SessionEvent.CameraFileFailed -> showMessage(R.string.camera_prepare_failed)
+                            is SessionEvent.ImageRemoved -> showUndoRemove(event.id)
+                        }
+                    }
+                }
             }
         }
     }
@@ -59,7 +81,33 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
     private fun render(state: SessionState) {
         adapter.submitImages(state.images)
         showImageCountTitle()
+
+        val isEmpty = state.images.isEmpty()
+        binding.layoutEmpty.isVisible = isEmpty && !state.isLoading
+        binding.fabAdd.isVisible = !isEmpty
+        binding.fabAdd.isEnabled = !state.isLoading
+        binding.buttonEmptyAdd.isEnabled = !state.isLoading
+        if (state.isLoading) binding.progressLoading.show() else binding.progressLoading.hide()
         binding.buttonNext.isEnabled = state.images.any { it.isValid }
+    }
+
+    /**
+     * Undo puts the image back; any other dismissal (timeout, swipe, a newer removal,
+     * leaving the screen or rotating) makes the removal final.
+     */
+    private fun showUndoRemove(id: String) {
+        Snackbar.make(binding.coordinator, R.string.manage_image_removed, Snackbar.LENGTH_LONG)
+            .setAction(R.string.action_undo) { session.undoRemove(id) }
+            .addCallback(object : BaseTransientBottomBar.BaseCallback<Snackbar>() {
+                override fun onDismissed(transientBottomBar: Snackbar?, event: Int) {
+                    if (event != DISMISS_EVENT_ACTION) session.confirmRemove(id)
+                }
+            })
+            .show()
+    }
+
+    private fun showMessage(@StringRes message: Int) {
+        Snackbar.make(binding.coordinator, message, Snackbar.LENGTH_LONG).show()
     }
 
     /** Skipped while leaving, so a late state update cannot overwrite the next screen's title. */

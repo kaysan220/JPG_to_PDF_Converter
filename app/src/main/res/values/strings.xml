@@ -9,6 +9,7 @@
 
     <!-- Actions -->
     <string name="action_next">Lanjut</string>
+    <string name="action_undo">Urungkan</string>
 
     <!-- Home -->
     <string name="home_headline">Ubah gambar menjadi PDF</string>
@@ -17,6 +18,7 @@
     <string name="action_take_photo">Ambil Foto</string>
     <string name="import_source_gallery">Galeri</string>
     <string name="import_source_file">File</string>
+    <string name="import_source_camera">Kamera</string>
     <string name="action_continue_session">Lanjutkan (%1$d gambar)</string>
     <string name="home_loading">Membaca gambar…</string>
     <string name="camera_not_available">Tidak ada aplikasi kamera di perangkat ini.</string>
@@ -26,4 +28,10 @@
     <string name="manage_title_count">%1$d gambar</string>
     <string name="manage_item_number">%1$d</string>
     <string name="manage_item_description">Gambar %1$d</string>
+    <string name="manage_remove_description">Hapus gambar %1$d</string>
+    <string name="manage_image_removed">Gambar dihapus</string>
+    <string name="manage_action_add">Tambah</string>
+    <string name="manage_empty_title">Belum ada gambar</string>
+    <string name="manage_empty_description">Tambahkan gambar dari galeri, file, atau kamera.</string>
+    <string name="manage_empty_action">Tambah Gambar</string>
 </resources>

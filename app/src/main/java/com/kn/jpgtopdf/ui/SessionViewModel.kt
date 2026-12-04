@@ -32,6 +32,12 @@ sealed interface SessionEvent {
 
     /** The camera output file could not be created. */
     data object CameraFileFailed : SessionEvent
+
+    /**
+     * Image [id] was removed. Show an undo Snackbar: Undo → `undoRemove(id)`,
+     * dismissed any other way → `confirmRemove(id)`.
+     */
+    data class ImageRemoved(val id: String) : SessionEvent
 }
 
 /**
@@ -62,6 +68,14 @@ class SessionViewModel(
     private var activeLoads = 0
     private var addedWhileLoading = 0
     private var isPreparingCamera = false
+
+    /**
+     * The most recent removal that can still be undone. Only one at a time: a new removal
+     * makes the previous one final. In memory only; after process death nothing is undoable.
+     */
+    private var lastRemoved: RemovedImage? = null
+
+    private class RemovedImage(val item: ImageItem, val index: Int)
 
     /** Reads metadata for [uris] and appends the images to the session, in picker order. */
     fun addImages(uris: List<String>, isTemp: Boolean) {
@@ -125,6 +139,41 @@ class SessionViewModel(
             } else {
                 tempFiles.deleteFile(uri)
             }
+        }
+    }
+
+    /**
+     * Removes image [id] and emits [SessionEvent.ImageRemoved]. A camera temp file is kept
+     * until the removal is final, so [undoRemove] can still bring it back.
+     */
+    fun removeImage(id: String) {
+        val images = _state.value.images
+        val index = images.indexOfFirst { it.id == id }
+        if (index < 0) return // Stale tap on an item that is already gone.
+        finalizeRemoval()
+        lastRemoved = RemovedImage(images[index], index)
+        updateImages { ImageListOps.remove(it, id) }
+        _events.trySend(SessionEvent.ImageRemoved(id))
+    }
+
+    /** Puts image [id] back at its old position (clamped if the list got shorter). */
+    fun undoRemove(id: String) {
+        val removed = lastRemoved?.takeIf { it.item.id == id } ?: return
+        lastRemoved = null
+        updateImages { ImageListOps.add(it, listOf(removed.item), removed.index) }
+    }
+
+    /** The undo Snackbar for [id] closed without Undo: the removal is final. */
+    fun confirmRemove(id: String) {
+        if (lastRemoved?.item?.id == id) finalizeRemoval()
+    }
+
+    /** Makes the pending removal final and deletes its camera temp file, if any. */
+    private fun finalizeRemoval() {
+        val removed = lastRemoved ?: return
+        lastRemoved = null
+        if (removed.item.isTempFile) {
+            viewModelScope.launch { tempFiles.deleteFile(removed.item.uri) }
         }
     }
 

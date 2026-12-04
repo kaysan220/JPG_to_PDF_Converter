@@ -14,8 +14,11 @@ import com.kn.jpgtopdf.domain.model.ImageItem
 /**
  * Grid of session images. Display only: the list is never modified here,
  * every change comes from `SessionViewModel` through [submitImages].
+ * Clicks only report the image id; [onRemoveClick] goes to `SessionViewModel.removeImage`.
  */
-class ImageAdapter : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(CellDiff) {
+class ImageAdapter(
+    private val onRemoveClick: (id: String) -> Unit
+) : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(CellDiff) {
 
     /** [number] is the 1-based position shown in the corner badge. */
     data class Cell(val image: ImageItem, val number: Int)
@@ -24,8 +27,16 @@ class ImageAdapter : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(Cel
         submitList(images.mapIndexed { index, image -> Cell(image, index + 1) })
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
-        ViewHolder(ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+        val holder = ViewHolder(ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        holder.setOnRemoveClick { position ->
+            // The holder may be animating out after a removal: ignore positions that are gone.
+            if (position != RecyclerView.NO_POSITION && position < itemCount) {
+                onRemoveClick(getItem(position).image.id)
+            }
+        }
+        return holder
+    }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         holder.bind(getItem(position))
@@ -42,6 +53,10 @@ class ImageAdapter : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(Cel
 
     class ViewHolder(private val binding: ItemImageBinding) : RecyclerView.ViewHolder(binding.root) {
 
+        fun setOnRemoveClick(onClick: (position: Int) -> Unit) {
+            binding.buttonRemove.setOnClickListener { onClick(bindingAdapterPosition) }
+        }
+
         fun bind(cell: Cell) {
             bindNumber(cell.number)
             // Coil sizes the request to the ImageView, so only a cell-sized bitmap is decoded.
@@ -53,6 +68,8 @@ class ImageAdapter : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(Cel
             binding.textNumber.text = context.getString(R.string.manage_item_number, number)
             binding.imageThumbnail.contentDescription =
                 context.getString(R.string.manage_item_description, number)
+            binding.buttonRemove.contentDescription =
+                context.getString(R.string.manage_remove_description, number)
         }
     }
 
