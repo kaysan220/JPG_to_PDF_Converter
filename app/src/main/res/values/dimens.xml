@@ -7,4 +7,12 @@
 
     <!-- Home -->
     <dimen name="home_illustration_size">144dp</dimen>
+
+    <!-- Manage: grid spacing is applied as RecyclerView padding + item margin (4 + 4 = 8dp gap) -->
+    <dimen name="manage_grid_spacing">4dp</dimen>
+    <dimen name="manage_thumbnail_height">176dp</dimen>
+    <dimen name="manage_badge_min_size">24dp</dimen>
+    <dimen name="manage_badge_padding">6dp</dimen>
+    <dimen name="manage_badge_padding_vertical">2dp</dimen>
+    <dimen name="manage_badge_corner_radius">12dp</dimen>
 </resources>

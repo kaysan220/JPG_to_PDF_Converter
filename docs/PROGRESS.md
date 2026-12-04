@@ -2,14 +2,14 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T2.1
+**Task berikutnya:** T2.2
 
 ## Ringkasan milestone
 | Milestone | Status |
 |---|---|
 | M0 — Inisialisasi | ✅ |
 | M1 — Beranda & Impor | ✅ |
-| M2 — Kelola Gambar | ⬜ |
+| M2 — Kelola Gambar | 🔄 |
 | M3 — Engine PDF | ⬜ |
 | M4 — Pengaturan & Pratinjau | ⬜ |
 | M5 — Ekspor | ⬜ |
@@ -28,7 +28,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T1.3 | LoadImagesUseCase & SessionViewModel | ✅ |
 | T1.4 | Beranda: impor galeri & file | ✅ |
 | T1.5 | Kamera & FileProvider | ✅ |
-| T2.1 | Grid thumbnail | ⬜ |
+| T2.1 | Grid thumbnail | ✅ |
 | T2.2 | Hapus & tambah gambar | ⬜ |
 | T2.3 | Drag & drop urutan | ⬜ |
 | T2.4 | Urutkan otomatis | ⬜ |
@@ -58,6 +58,27 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T2.1 — Grid thumbnail — ✅ 2026-12-04
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: - (task tanpa unit test); `testDebugUnitTest` ✅ BUILD SUCCESSFUL sebagai cek regresi
+- Uji manual (emulator API 37, renderer GPU `emulation`):
+  - 53 gambar diimpor lewat File ("Select all" di DocumentsUI; 50 salinan PNG 1080×2400 di `/sdcard/Pictures/grid50/` + 3 PNG uji lama, dibiarkan untuk task berikutnya) → Kelola tampil grid 2 kolom, nomor 1–53, judul "53 gambar", Lanjut aktif ✅
+  - Scroll (8 fling atas/bawah, `dumpsys gfxinfo`), cache Coil hangat: 21% janky, p50 26 ms, 0 "slow bitmap upload". Pembanding aplikasi Settings di emulator yang sama: 20% janky, p50 30 ms. Putaran pertama (cache dingin, decode berjalan) 36% janky, p50 32 ms. Kesimpulan: lancar setara aplikasi sistem; angka absolut dibatasi renderer software emulator. Cek di perangkat fisik tetap disarankan (T7.2).
+  - Rotasi ke lanskap → 3 kolom (lebar ≥ 600dp), 53 item & judul "53 gambar" tetap ✅
+  - Lanjut → "Pengaturan PDF"; Back → kembali "53 gambar" ✅ (lihat catatan bug judul)
+  - `logcat -b crash` tanpa entri aplikasi ini ✅. Rotasi otomatis emulator dikembalikan ke 1.
+- File baru: `ui/manage/ImageAdapter.kt`, `res/layout/item_image.xml`
+- File diubah: `ui/manage/ManageFragment.kt`, `res/layout/fragment_manage.xml`, `res/values/strings.xml`, `res/values/dimens.xml`
+- Catatan:
+  - `ImageAdapter`: `ListAdapter<Cell>` dengan `Cell(image, number)`; `submitImages(images)` memetakan ke nomor 1-based. `DiffUtil` berdasarkan `image.id`. Jika hanya nomor yang berubah (hapus/pindah di T2.2/T2.3), `getChangePayload` mengirim payload `number` sehingga hanya badge yang diperbarui, tanpa memuat ulang thumbnail. Adapter tidak memodifikasi list. Tanpa stable ids (hash UUID berisiko tabrakan; `ListAdapter` tidak membutuhkannya).
+  - Thumbnail: `ImageView.load(uri)` Coil 3; ukuran permintaan otomatis dari ukuran view (`ViewSizeResolver`), jadi hanya bitmap seukuran sel yang di-decode. Sel tinggi tetap `manage_thumbnail_height` (176dp) + `fitCenter` → rasio terjaga dan tinggi baris stabil saat scroll. Latar `?attr/colorSurfaceContainerHighest` sebagai placeholder. Rotasi `totalRotation` belum diterapkan (T2.5); item tidak valid belum diberi penanda (T2.6).
+  - Badge nomor: `MaterialCardView` kecil (`colorPrimaryContainer`), sehingga tidak perlu drawable baru. `contentDescription` gambar = "Gambar n"; badge `importantForAccessibility=no`.
+  - Jumlah kolom dihitung di kode (`screenWidthDp >= 600` → 3, selain itu 2) agar tidak perlu folder `values-w600dp/` baru.
+  - Lanjut aktif jika ada ≥ 1 gambar `isValid`. Menggantikan tombol sementara T0.3; letaknya di bawah grid (LinearLayout, RecyclerView `weight=1`).
+  - **Bug judul yang ditemukan & diperbaiki:** `setupActionBarWithNavController` memasang label tujuan ("Kelola Gambar") dan bisa berjalan *setelah* Fragment sudah STARTED (terlihat saat kembali dari Pengaturan), sehingga judul dari `render` tertimpa. Solusi: `ManageFragment` mendaftarkan `OnDestinationChangedListener` sendiri di `onViewCreated` (dilepas di `onDestroyView`); karena didaftarkan setelah listener `MainActivity`, ia berjalan sesudahnya dan memasang ulang "n gambar". Judul hanya diubah jika `currentDestination` = Kelola, jadi update state yang terlambat tidak menimpa judul layar lain.
+  - Adapter disimpan sebagai field Fragment dan dilepas dari RecyclerView di `onDestroyView` agar view lama tidak bocor.
+  - **Untuk T2.2:** `ManageFragment` belum meng-collect `session.events` (lihat catatan T1.4/T1.5); wajib ditambahkan bersama FAB Tambah. FAB perlu diberi ruang di atas tombol Lanjut / padding bawah RecyclerView.
 
 ### T1.5 — Kamera & FileProvider — ✅ 2026-12-02
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

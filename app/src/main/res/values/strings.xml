@@ -21,4 +21,9 @@
     <string name="home_loading">Membaca gambar…</string>
     <string name="camera_not_available">Tidak ada aplikasi kamera di perangkat ini.</string>
     <string name="camera_prepare_failed">Gagal menyiapkan kamera. Coba lagi.</string>
+
+    <!-- Manage -->
+    <string name="manage_title_count">%1$d gambar</string>
+    <string name="manage_item_number">%1$d</string>
+    <string name="manage_item_description">Gambar %1$d</string>
 </resources>
