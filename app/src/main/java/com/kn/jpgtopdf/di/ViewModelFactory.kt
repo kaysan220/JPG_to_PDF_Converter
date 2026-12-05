@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.kn.jpgtopdf.JpgToPdfApp
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
+import com.kn.jpgtopdf.ui.settings.SettingsViewModel
 
 /**
  * Single factory for every ViewModel in the app.
@@ -34,7 +35,20 @@ object ViewModelFactory : ViewModelProvider.Factory {
                 tempFiles = appContainer().tempFileRepository
             )
         }
+        initializer {
+            SettingsViewModel(
+                session = checkNotNull(this[SESSION_KEY]) { "SettingsViewModel needs SESSION_KEY" }
+            )
+        }
     }
+
+    /**
+     * The nav-graph scoped [SessionViewModel], for screen ViewModels that work on the session
+     * (e.g. [SettingsViewModel]). The session outlives them, so holding it does not leak.
+     * Pass it with `viewModels(extrasProducer = { MutableCreationExtras(defaultViewModelCreationExtras)
+     * .apply { set(SESSION_KEY, session) } }) { ViewModelFactory }`.
+     */
+    val SESSION_KEY = object : CreationExtras.Key<SessionViewModel> {}
 
     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T =
         initializers.create(modelClass, extras)

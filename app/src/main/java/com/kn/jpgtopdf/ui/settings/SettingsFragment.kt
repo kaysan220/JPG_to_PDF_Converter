@@ -2,32 +2,238 @@ package com.kn.jpgtopdf.ui.settings
 
 import android.os.Bundle
 import android.view.View
+import android.widget.EditText
+import androidx.core.view.isVisible
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.navigation.fragment.findNavController
+import androidx.navigation.navGraphViewModels
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.textfield.TextInputLayout
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentSettingsBinding
+import com.kn.jpgtopdf.di.ViewModelFactory
+import com.kn.jpgtopdf.domain.model.FitMode
+import com.kn.jpgtopdf.domain.model.LayoutPreset
+import com.kn.jpgtopdf.domain.model.MarginPreset
+import com.kn.jpgtopdf.domain.model.Orientation
+import com.kn.jpgtopdf.domain.model.SettingsError
+import com.kn.jpgtopdf.domain.model.SettingsValidator
+import com.kn.jpgtopdf.ui.SessionViewModel
+import kotlinx.coroutines.launch
 
+/**
+ * Page settings. The screen is rendered from [SettingsViewModel.state] only; user input goes to
+ * the ViewModel. Listeners ignore callbacks raised while [render] sets values programmatically.
+ */
 class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
 
+    private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
+
+    private val viewModel: SettingsViewModel by viewModels(
+        extrasProducer = {
+            MutableCreationExtras(defaultViewModelCreationExtras).apply {
+                set(ViewModelFactory.SESSION_KEY, session)
+            }
+        }
+    ) { ViewModelFactory }
+
+    /** True while [render] runs, so listeners can tell programmatic changes from user input. */
+    private var isRendering = false
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentSettingsBinding.bind(view)
 
-        // Temporary (T0.3): replaced by the "Lanjut ke Ekspor" button in M4.
-        binding.buttonNext.setOnClickListener {
-            val navController = findNavController()
-            // Ignore a second tap that arrives after navigation has already happened.
-            if (navController.currentDestination?.id == R.id.settingsFragment) {
-                navController.navigate(R.id.action_settings_to_export)
+        setUpPageSize()
+        setUpToggles()
+        setUpMargins()
+        binding.textContentError.text =
+            getString(R.string.settings_error_content_too_small, SettingsValidator.CONTENT_MIN_MM.toInt())
+        binding.buttonNext.setOnClickListener { navigateToExport() }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect(::render)
             }
+        }
+    }
+
+    private fun setUpPageSize() {
+        binding.dropdownPageSize.setSimpleItems(
+            PageSizeOption.entries.map { getString(PAGE_SIZE_LABELS.getValue(it)) }.toTypedArray()
+        )
+        // The list is never filtered (text is set with filter = false), so position = entry index.
+        binding.dropdownPageSize.setOnItemClickListener { _, _, position, _ ->
+            if (!isRendering) viewModel.onPageSizeSelected(PageSizeOption.entries[position])
+        }
+        binding.editCustomWidth.onUserText(viewModel::onCustomWidthChanged)
+        binding.editCustomHeight.onUserText(viewModel::onCustomHeightChanged)
+    }
+
+    private fun setUpToggles() {
+        binding.toggleOrientation.onUserCheck(ORIENTATION_BUTTONS, viewModel::onOrientationSelected)
+        binding.toggleLayout.onUserCheck(LAYOUT_BUTTONS, viewModel::onLayoutSelected)
+        binding.toggleFit.onUserCheck(FIT_BUTTONS, viewModel::onFitModeSelected)
+    }
+
+    private fun setUpMargins() {
+        binding.chipGroupMargin.setOnCheckedStateChangeListener { _, checkedIds ->
+            if (isRendering) return@setOnCheckedStateChangeListener
+            val preset = MARGIN_CHIPS.entries.firstOrNull { it.value == checkedIds.firstOrNull() }?.key
+            if (preset != null) viewModel.onMarginPresetSelected(preset)
+        }
+        binding.editMarginTop.onUserText { viewModel.onMarginChanged(MarginSide.TOP, it) }
+        binding.editMarginBottom.onUserText { viewModel.onMarginChanged(MarginSide.BOTTOM, it) }
+        binding.editMarginLeft.onUserText { viewModel.onMarginChanged(MarginSide.LEFT, it) }
+        binding.editMarginRight.onUserText { viewModel.onMarginChanged(MarginSide.RIGHT, it) }
+    }
+
+    private fun render(state: SettingsUiState) {
+        isRendering = true
+        try {
+            val settings = state.settings
+            val errors = state.errors
+
+            val pageSizeLabel = getString(PAGE_SIZE_LABELS.getValue(state.pageSizeOption))
+            if (binding.dropdownPageSize.text.toString() != pageSizeLabel) {
+                binding.dropdownPageSize.setText(pageSizeLabel, false)
+            }
+
+            val custom = state.customSize
+            binding.layoutCustomSize.isVisible = custom != null
+            if (custom != null) {
+                binding.editCustomWidth.showMm(custom.widthMm)
+                binding.editCustomHeight.showMm(custom.heightMm)
+            }
+            binding.inputLayoutCustomWidth.showRangeError(
+                SettingsError.CUSTOM_WIDTH_OUT_OF_RANGE in errors, SIZE_MIN, SIZE_MAX
+            )
+            binding.inputLayoutCustomHeight.showRangeError(
+                SettingsError.CUSTOM_HEIGHT_OUT_OF_RANGE in errors, SIZE_MIN, SIZE_MAX
+            )
+
+            binding.toggleOrientation.checkIfNeeded(ORIENTATION_BUTTONS.getValue(settings.orientation))
+            binding.toggleLayout.checkIfNeeded(LAYOUT_BUTTONS.getValue(settings.layout))
+            binding.toggleFit.checkIfNeeded(FIT_BUTTONS.getValue(settings.fitMode))
+
+            val marginChip = MARGIN_CHIPS.getValue(settings.marginPreset)
+            if (binding.chipGroupMargin.checkedChipId != marginChip) binding.chipGroupMargin.check(marginChip)
+
+            binding.layoutCustomMargins.isVisible = state.showCustomMargins
+            if (state.showCustomMargins) {
+                val m = settings.margins
+                binding.editMarginTop.showMm(m.topMm)
+                binding.editMarginBottom.showMm(m.bottomMm)
+                binding.editMarginLeft.showMm(m.leftMm)
+                binding.editMarginRight.showMm(m.rightMm)
+            }
+            binding.inputLayoutMarginTop.showRangeError(
+                SettingsError.MARGIN_TOP_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
+            )
+            binding.inputLayoutMarginBottom.showRangeError(
+                SettingsError.MARGIN_BOTTOM_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
+            )
+            binding.inputLayoutMarginLeft.showRangeError(
+                SettingsError.MARGIN_LEFT_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
+            )
+            binding.inputLayoutMarginRight.showRangeError(
+                SettingsError.MARGIN_RIGHT_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
+            )
+
+            binding.textContentError.isVisible = state.isContentTooSmall
+        } finally {
+            isRendering = false
+        }
+    }
+
+    /** Forwards text typed by the user; programmatic text set by [render] is ignored. */
+    private fun EditText.onUserText(onChanged: (CharSequence?) -> Unit) {
+        doAfterTextChanged { if (!isRendering) onChanged(it) }
+    }
+
+    /** Overwrites the text only if it does not already show [mm], so typing keeps the cursor. */
+    private fun EditText.showMm(mm: Float) {
+        if (!MmText.shows(text, mm)) setText(MmText.format(mm))
+    }
+
+    private fun TextInputLayout.showRangeError(hasError: Boolean, min: Int, max: Int) {
+        val message = if (hasError) getString(R.string.settings_error_range, min, max) else null
+        if (error?.toString() != message) error = message
+    }
+
+    private fun <T> MaterialButtonToggleGroup.onUserCheck(buttons: Map<T, Int>, onSelected: (T) -> Unit) {
+        addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isRendering || !isChecked) return@addOnButtonCheckedListener
+            buttons.entries.firstOrNull { it.value == checkedId }?.key?.let(onSelected)
+        }
+    }
+
+    private fun MaterialButtonToggleGroup.checkIfNeeded(id: Int) {
+        if (checkedButtonId != id) check(id)
+    }
+
+    private fun navigateToExport() {
+        val navController = findNavController()
+        // Ignore a second tap that arrives after navigation has already happened.
+        if (navController.currentDestination?.id == R.id.settingsFragment) {
+            navController.navigate(R.id.action_settings_to_export)
         }
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        val SIZE_MIN = SettingsValidator.CUSTOM_SIZE_MIN_MM.toInt()
+        val SIZE_MAX = SettingsValidator.CUSTOM_SIZE_MAX_MM.toInt()
+        val MARGIN_MIN = SettingsValidator.MARGIN_MIN_MM.toInt()
+        val MARGIN_MAX = SettingsValidator.MARGIN_MAX_MM.toInt()
+
+        val PAGE_SIZE_LABELS = mapOf(
+            PageSizeOption.A4 to R.string.page_size_a4,
+            PageSizeOption.F4 to R.string.page_size_f4,
+            PageSizeOption.A3 to R.string.page_size_a3,
+            PageSizeOption.A5 to R.string.page_size_a5,
+            PageSizeOption.LETTER to R.string.page_size_letter,
+            PageSizeOption.LEGAL to R.string.page_size_legal,
+            PageSizeOption.FIT_TO_IMAGE to R.string.page_size_fit_to_image,
+            PageSizeOption.CUSTOM to R.string.page_size_custom
+        )
+
+        val ORIENTATION_BUTTONS = mapOf(
+            Orientation.PORTRAIT to R.id.button_orientation_portrait,
+            Orientation.LANDSCAPE to R.id.button_orientation_landscape,
+            Orientation.AUTO to R.id.button_orientation_auto
+        )
+
+        val LAYOUT_BUTTONS = mapOf(
+            LayoutPreset.ONE to R.id.button_layout_one,
+            LayoutPreset.TWO to R.id.button_layout_two,
+            LayoutPreset.FOUR to R.id.button_layout_four
+        )
+
+        val FIT_BUTTONS = mapOf(
+            FitMode.CONTAIN to R.id.button_fit_contain,
+            FitMode.COVER to R.id.button_fit_cover
+        )
+
+        val MARGIN_CHIPS = mapOf(
+            MarginPreset.NONE to R.id.chip_margin_none,
+            MarginPreset.NARROW to R.id.chip_margin_narrow,
+            MarginPreset.NORMAL to R.id.chip_margin_normal,
+            MarginPreset.WIDE to R.id.chip_margin_wide,
+            MarginPreset.CUSTOM to R.id.chip_margin_custom
+        )
     }
 }

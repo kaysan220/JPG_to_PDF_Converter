@@ -40,5 +40,6 @@ Langkah:
 2. Cek Dynamic Color di API 31+ dan fallback di API 26–30.
 3. Rapikan jarak, ukuran teks, dan bentuk komponen agar konsisten (pakai `dimens.xml` & style).
 4. Cek tidak ada teks/warna hardcode di layout.
+5. Pengaturan di lanskap (usulan T4.1, disetujui 2026-12-05): `layout-land/fragment_settings.xml` dengan pratinjau di kiri dan opsi (scroll) + tombol Lanjut di kanan, karena susunan bertumpuk menyisakan area opsi yang sempit di ponsel lanskap. Id view sama dengan layout potret; tetap memperhitungkan insets keyboard.
 
-**Selesai jika:** build sukses; screenshot terang & gelap tiap layar terlihat konsisten.
+**Selesai jika:** build sukses; screenshot terang & gelap tiap layar terlihat konsisten; Pengaturan di lanskap menampilkan pratinjau dan opsi berdampingan.

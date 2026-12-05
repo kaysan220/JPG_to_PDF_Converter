@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T4.1
+**Task berikutnya:** T4.2
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -11,7 +11,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M1 — Beranda & Impor | ✅ |
 | M2 — Kelola Gambar | ✅ |
 | M3 — Engine PDF | ✅ |
-| M4 — Pengaturan & Pratinjau | ⬜ |
+| M4 — Pengaturan & Pratinjau | 🔄 |
 | M5 — Ekspor | ⬜ |
 | M6 — Penyempurnaan UI | ⬜ |
 | M7 — Pengujian Akhir | ⬜ |
@@ -40,7 +40,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T3.4 | PdfGenerator & PdfRepository | ✅ |
 | T3.5 | Uji ukuran file per kualitas | ✅ |
 | T3.6 | Penulis PDF JPEG | ✅ |
-| T4.1 | Layar Pengaturan (UI & state) | ⬜ |
+| T4.1 | Layar Pengaturan (UI & state) | ✅ |
 | T4.2 | Aturan opsi nonaktif & validasi | ⬜ |
 | T4.3 | Pratinjau PdfRenderer | ⬜ |
 | T4.4 | Simpan pengaturan (DataStore) | ⬜ |
@@ -59,6 +59,31 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T4.1 — Layar Pengaturan (UI & state) — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 173 test, 0 gagal (`SettingsViewModelTest` baru 22, `SessionViewModelTest` kini 45: +6 untuk settings & `PdfSettingsCodec`). Test ditambahkan setelah usulan disetujui pengguna.
+- Test yang ditambahkan: codec round-trip semua jenis ukuran (preset, Sesuai Gambar, Kustom) & semua field, `NaN` bertahan, data rusak (kosong, sampah, field kurang/lebih, versi/enum/angka tidak dikenal) → `null`; `SessionViewModel`: default jika belum ada, `updateSettings` tersimpan & dipulihkan, nilai tersimpan rusak → default. `MmText`: titik & koma desimal, `10.`/`010`/spasi, teks kosong/bukan angka → `NaN`, format per locale (`215.9` US, `215,9` id-ID) dan round-trip format→parse, `shows`. `SettingsViewModel`: setiap opsi ukuran, Kustom dari preset saat ini / A4 dari Sesuai Gambar / ukuran kustom dipertahankan, input ukuran & margin (koma/titik, kosong, di luar batas → error field), input diabaikan jika bukan Kustom, margin kustom bertahan saat ganti preset, area isi terlalu kecil, toggle.
+- Uji manual (emulator API 37, locale English): impor 1 gambar → Kelola → Pengaturan. Default tampil benar (A4, Otomatis, 1, Normal, Pas) ✅. Ubah Lanskap, 4/hal, margin Kustom (4 field muncul, 10 mm), Penuh, ukuran Kustom (field muncul, terisi 210×297 dari A4) ✅. Lebar `30` → error "Isi 50–1000 mm" di field, kursor tidak lompat; `305` → error hilang ✅. Kanan `100` → "Isi 0–50 mm" ✅. **Keyboard:** konten naik di atas IME, field yang fokus tetap terlihat, tombol Lanjut di atas keyboard ✅. Rotasi potret↔lanskap (dengan keyboard terbuka dan tertutup): semua nilai, teks field, dan error tetap ✅. Kembali ke Kelola lalu masuk lagi: pengaturan tetap ✅. **Process death** (`HOME` → `am kill` → buka lagi): kembali ke Pengaturan dengan semua nilai & error yang sama ✅. `logcat -b crash` tanpa entri aplikasi ✅. Rotasi otomatis emulator dikembalikan ke 1.
+- File baru: `ui/settings/SettingsViewModel.kt`
+- File diubah: `ui/settings/SettingsFragment.kt`, `res/layout/fragment_settings.xml`, `res/values/strings.xml`, `ui/SessionViewModel.kt`
+- File test: `test/.../ui/settings/SettingsViewModelTest.kt` (baru), `test/.../ui/SessionViewModelTest.kt` (diubah)
+- Dokumen: `milestones/M6-polish.md` (T6.3 langkah 5: tata letak lanskap Pengaturan, disetujui pengguna)
+- File diubah di luar daftar "File" (alasan teknis):
+  - `di/ViewModelFactory.kt`: mendaftarkan `SettingsViewModel` + kunci `SESSION_KEY` (tanpa ini ViewModel tidak bisa dibuat).
+  - `MainActivity.kt`: insets IME (catatan T0.3). Insets di-consume di Activity, jadi Fragment tidak bisa menanganinya sendiri. Padding bawah `nav_host_fragment` = `max(systemBars.bottom, ime.bottom)`; berlaku juga untuk input nama file di T5.2.
+  - `AndroidManifest.xml`: `windowSoftInputMode="adjustResize"` pada `MainActivity` (di API 26–29 insets IME hanya dikirim pada mode ini).
+  - `dimens.xml` tidak diubah (tidak perlu ukuran baru; preview:opsi dibagi dengan `layout_weight` 2:3).
+- Catatan:
+  - **State:** `PdfSettings` ada di `SessionViewModel.settings` (`StateFlow`) + `updateSettings(transform)`; disalin ke `SavedStateHandle` (`session_settings`) lewat `PdfSettingsCodec` (13 field dipisah `|`, berversi; data rusak → `null` → default). Float termasuk `NaN` round-trip.
+  - **`SettingsViewModel(session)`** (scope Fragment) memegang referensi ke `SessionViewModel` (scope nav graph, umurnya lebih panjang, jadi aman), diberikan lewat `CreationExtras` (`ViewModelFactory.SESSION_KEY`). State: `SettingsUiState(settings, errors)` dari `SettingsValidator`, plus turunan `pageSizeOption`, `customSize`, `showCustomMargins`, `isContentTooSmall`. T4.3 bisa memakai `session.state` (gambar) + `session.settings` dari sini.
+  - **Tanpa loop listener:** Fragment hanya me-render dari state; selama `render()` flag `isRendering` membuat semua listener diam. Selain itu setiap aksi yang hasilnya sama adalah no-op (`MutableStateFlow` membandingkan; data class membandingkan `Float` dengan `compare`, jadi `NaN == NaN`). Toggle/chip/dropdown hanya di-set jika berbeda; field teks hanya ditimpa jika angka yang ditampilkan berbeda dari state (`MmText.shows`), sehingga mengetik `10.` atau `010` tidak menggeser kursor.
+  - **Input mm:** `.` dan `,` diterima saat parse; teks bukan angka/kosong → `NaN` → ditolak validator → error di field (bukan diam-diam memakai nilai lama). Format tampil `0.##` dengan pemisah desimal locale perangkat. Pemisah yang bisa diketik mengikuti `DigitsKeyListener` locale perangkat (di emulator English hanya `.`; tombol `,` diabaikan) — perilaku standar Android.
+  - **Keputusan kecil (bukan dari spec):** memilih Kustom mengambil dimensi preset saat ini (A4 jika dari Sesuai Gambar); ukuran kustom yang sudah ada dipertahankan. Memilih margin Kustom memakai `margins` tersimpan (default 10 mm), sesuai desain `PdfSettings` (T3.1). Tidak ada perubahan opsi lain saat ganti ukuran.
+  - Error area isi < 20 mm (`CONTENT_*`) ditampilkan sebagai satu teks di bawah bagian margin (bisa terjadi tanpa field kustom, mis. Kustom 50 mm + margin Lebar). Tampilan teksnya **belum diuji manual**; state `isContentTooSmall` diuji di `SettingsViewModelTest`.
+  - Dropdown ukuran halaman `saveEnabled=false` dan teks di-set dengan `filter = false`, agar daftar tidak tersaring menjadi satu item setelah rotasi.
+  - Sengaja **belum** dikerjakan (task lain): opsi nonaktif untuk Sesuai Gambar & tombol Lanjut nonaktif saat tidak valid (T4.2), pratinjau/loading/navigasi halaman (T4.3; area pratinjau masih placeholder), DataStore (T4.4).
+  - Lanskap ponsel: area opsi hanya ±360 px tinggi (pratinjau mengambil 2/5). Bisa dipakai, tetapi sempit; dijadwalkan di T6.3 (langkah 5).
 
 ### T3.6 — Penulis PDF JPEG — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
@@ -472,6 +497,8 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
+- ✅ **Unit test untuk T4.1** — disetujui & dikerjakan 2026-12-05 di T4.1 (`SettingsViewModelTest`, test codec di `SessionViewModelTest`).
+- ✅ **Tata letak lanskap Pengaturan (dari T4.1)** — disetujui 2026-12-05, dimasukkan ke T6.3 langkah 5 (`milestones/M6-polish.md`).
 - ✅ **Diputuskan 2026-12-05: opsi 2** → `DECISIONS.md` D26, task T3.6. Catatan asli di bawah dipertahankan sebagai riwayat.
 - **Ukuran PDF (dari T3.5):** dengan `PdfDocument` saat ini, 10 foto 8–16 MP menjadi 128/39/17 MB untuk HIGH/BALANCED/SMALL, karena bitmap disimpan lossless. Menurunkan DPI saja tidak cukup (ukuran ~ sebanding DPI²: SMALL 72 DPI ≈ 9,6 MB, 50 DPI ≈ 4,6 MB, tetapi kualitas cetak buruk). Pilihan:
   1. Ubah DPI (mis. HIGH 200, BALANCED 120, SMALL 72) → kira-kira 57/25/10 MB. Murah, tetapi tetap besar.

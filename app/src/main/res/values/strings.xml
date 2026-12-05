@@ -47,4 +47,47 @@
     <!-- Image viewer -->
     <string name="action_close">Tutup</string>
     <string name="viewer_title">Gambar %1$d</string>
+
+    <!-- Settings -->
+    <string name="settings_preview_placeholder">Pratinjau halaman</string>
+    <string name="settings_preview_description">Pratinjau halaman PDF</string>
+    <string name="settings_page_size">Ukuran halaman</string>
+    <string name="page_size_a4">A4</string>
+    <string name="page_size_f4">F4</string>
+    <string name="page_size_a3">A3</string>
+    <string name="page_size_a5">A5</string>
+    <string name="page_size_letter">Letter</string>
+    <string name="page_size_legal">Legal</string>
+    <string name="page_size_fit_to_image">Sesuai Gambar</string>
+    <string name="page_size_custom">Kustom</string>
+    <string name="settings_custom_width">Lebar</string>
+    <string name="settings_custom_height">Tinggi</string>
+    <string name="unit_mm">mm</string>
+    <string name="settings_orientation">Orientasi</string>
+    <string name="orientation_portrait">Potret</string>
+    <string name="orientation_landscape">Lanskap</string>
+    <string name="orientation_auto">Otomatis</string>
+    <string name="settings_layout">Gambar per halaman</string>
+    <string name="layout_one">1</string>
+    <string name="layout_two">2</string>
+    <string name="layout_four">4</string>
+    <string name="layout_one_description">1 gambar per halaman</string>
+    <string name="layout_two_description">2 gambar per halaman</string>
+    <string name="layout_four_description">4 gambar per halaman</string>
+    <string name="settings_margin">Margin</string>
+    <string name="margin_none">Tanpa</string>
+    <string name="margin_narrow">Sempit</string>
+    <string name="margin_normal">Normal</string>
+    <string name="margin_wide">Lebar</string>
+    <string name="margin_custom">Kustom</string>
+    <string name="margin_top">Atas</string>
+    <string name="margin_bottom">Bawah</string>
+    <string name="margin_left">Kiri</string>
+    <string name="margin_right">Kanan</string>
+    <string name="settings_fit">Penyesuaian</string>
+    <string name="fit_contain">Pas</string>
+    <string name="fit_cover">Penuh</string>
+    <string name="settings_error_range">Isi %1$d–%2$d mm</string>
+    <string name="settings_error_content_too_small">Area isi halaman kurang dari %1$d mm. Perkecil margin atau perbesar ukuran halaman.</string>
+    <string name="action_next_export">Lanjut ke Ekspor</string>
 </resources>

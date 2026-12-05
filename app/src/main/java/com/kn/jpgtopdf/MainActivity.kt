@@ -40,17 +40,23 @@ class MainActivity : AppCompatActivity() {
     override fun onSupportNavigateUp(): Boolean =
         navController.navigateUp(appBarConfiguration) || super.onSupportNavigateUp()
 
-    /** Keeps the toolbar and screen content clear of the status bar, navigation bar and cutout. */
+    /**
+     * Keeps the toolbar and screen content clear of the status bar, navigation bar, cutout and
+     * keyboard. Edge-to-edge windows are not resized for the IME on API 30+, so the content is
+     * padded above it here; a scrolling screen then shrinks and keeps the focused field visible.
+     */
     private fun applyWindowInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            // Measured from the window bottom, so it already covers the navigation bar.
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             binding.appBar.updatePadding(left = bars.left, top = bars.top, right = bars.right)
             binding.navHostFragment.updatePadding(
                 left = bars.left,
                 right = bars.right,
-                bottom = bars.bottom
+                bottom = maxOf(bars.bottom, ime.bottom)
             )
             WindowInsetsCompat.CONSUMED
         }

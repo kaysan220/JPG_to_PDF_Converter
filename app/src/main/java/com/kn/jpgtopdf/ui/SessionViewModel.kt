@@ -3,8 +3,16 @@ package com.kn.jpgtopdf.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
+import com.kn.jpgtopdf.domain.model.LayoutPreset
+import com.kn.jpgtopdf.domain.model.MarginPreset
+import com.kn.jpgtopdf.domain.model.Margins
+import com.kn.jpgtopdf.domain.model.Orientation
+import com.kn.jpgtopdf.domain.model.PageSize
+import com.kn.jpgtopdf.domain.model.PaperType
+import com.kn.jpgtopdf.domain.model.PdfSettings
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import com.kn.jpgtopdf.domain.usecase.SortImagesUseCase
@@ -46,8 +54,9 @@ sealed interface SessionEvent {
  * Session shared by all screens, scoped to the nav graph:
  * `by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }`.
  *
- * The image list (URI + metadata, never bitmaps) is mirrored into [SavedStateHandle]
- * on every change and restored when the ViewModel is recreated after process death.
+ * The image list (URI + metadata, never bitmaps) and the PDF settings are mirrored into
+ * [SavedStateHandle] on every change and restored when the ViewModel is recreated after
+ * process death.
  */
 class SessionViewModel(
     private val savedStateHandle: SavedStateHandle,
@@ -61,6 +70,16 @@ class SessionViewModel(
         SessionState(images = savedStateHandle.get<String>(KEY_IMAGES)?.let(ImageItemsCodec::decode).orEmpty())
     )
     val state: StateFlow<SessionState> = _state.asStateFlow()
+
+    private val _settings = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_SETTINGS)?.let(PdfSettingsCodec::decode) ?: PdfSettings()
+    )
+
+    /**
+     * PDF settings of this session, possibly invalid while the user is still typing
+     * (unparseable custom input is stored as `NaN`); check with `SettingsValidator`.
+     */
+    val settings: StateFlow<PdfSettings> = _settings.asStateFlow()
 
     private val _events = Channel<SessionEvent>(Channel.BUFFERED)
 
@@ -197,6 +216,13 @@ class SessionViewModel(
         updateImages { ImageListOps.rotate(it, id) }
     }
 
+    /** Replaces the settings with [transform] of the current value; equal results are a no-op. */
+    fun updateSettings(transform: (PdfSettings) -> PdfSettings) {
+        val old = _settings.value
+        val new = _settings.updateAndGet(transform)
+        if (new != old) savedStateHandle[KEY_SETTINGS] = PdfSettingsCodec.encode(new)
+    }
+
     /** Makes the pending removal final and deletes its camera temp file, if any. */
     private fun finalizeRemoval() {
         val removed = lastRemoved ?: return
@@ -214,6 +240,67 @@ class SessionViewModel(
     private companion object {
         const val KEY_IMAGES = "session_images"
         const val KEY_PENDING_CAMERA_URI = "pending_camera_uri"
+        const val KEY_SETTINGS = "session_settings"
+    }
+}
+
+/**
+ * Manual, dependency-free serialization of [PdfSettings] for [SavedStateHandle].
+ *
+ * A fixed list of `|`-separated fields (enum names and floats only, so no escaping is needed),
+ * starting with a format version. Floats round-trip exactly, including `NaN`.
+ * Unknown versions or corrupt data decode to `null` instead of crashing.
+ */
+internal object PdfSettingsCodec {
+
+    private const val VERSION = "1"
+    private const val SEPARATOR = "|"
+    private const val FIELD_COUNT = 13
+    private const val KIND_PRESET = "PRESET"
+    private const val KIND_FIT = "FIT"
+    private const val KIND_CUSTOM = "CUSTOM"
+    private const val NONE = "-"
+
+    fun encode(settings: PdfSettings): String {
+        val size = settings.pageSize
+        val (kind, paper) = when (size) {
+            is PageSize.Preset -> KIND_PRESET to size.type.name
+            PageSize.FitToImage -> KIND_FIT to NONE
+            is PageSize.Custom -> KIND_CUSTOM to NONE
+        }
+        val custom = size as? PageSize.Custom
+        val m = settings.margins
+        return listOf(
+            VERSION, kind, paper,
+            (custom?.widthMm ?: 0f).toString(), (custom?.heightMm ?: 0f).toString(),
+            settings.orientation.name, settings.layout.name, settings.marginPreset.name,
+            m.topMm.toString(), m.bottomMm.toString(), m.leftMm.toString(), m.rightMm.toString(),
+            settings.fitMode.name
+        ).joinToString(SEPARATOR)
+    }
+
+    fun decode(data: String): PdfSettings? = try {
+        val f = data.split(SEPARATOR)
+        if (f.size != FIELD_COUNT || f[0] != VERSION) {
+            null
+        } else {
+            PdfSettings(
+                pageSize = when (f[1]) {
+                    KIND_PRESET -> PageSize.Preset(PaperType.valueOf(f[2]))
+                    KIND_FIT -> PageSize.FitToImage
+                    KIND_CUSTOM -> PageSize.Custom(f[3].toFloat(), f[4].toFloat())
+                    else -> return null
+                },
+                orientation = Orientation.valueOf(f[5]),
+                layout = LayoutPreset.valueOf(f[6]),
+                marginPreset = MarginPreset.valueOf(f[7]),
+                margins = Margins(f[8].toFloat(), f[9].toFloat(), f[10].toFloat(), f[11].toFloat()),
+                fitMode = FitMode.valueOf(f[12])
+            )
+        }
+    } catch (_: RuntimeException) {
+        // NumberFormatException, IllegalArgumentException from valueOf.
+        null
     }
 }
 

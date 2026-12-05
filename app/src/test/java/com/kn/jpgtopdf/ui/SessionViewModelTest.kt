@@ -1,7 +1,15 @@
 package com.kn.jpgtopdf.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.LayoutPreset
+import com.kn.jpgtopdf.domain.model.MarginPreset
+import com.kn.jpgtopdf.domain.model.Margins
+import com.kn.jpgtopdf.domain.model.Orientation
+import com.kn.jpgtopdf.domain.model.PageSize
+import com.kn.jpgtopdf.domain.model.PaperType
+import com.kn.jpgtopdf.domain.model.PdfSettings
 import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
@@ -21,6 +29,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -570,6 +579,81 @@ class SessionViewModelTest {
         assertTrue(ImageItemsCodec.decode("garbage").isEmpty())
         assertTrue(ImageItemsCodec.decode(valid.dropLast(3)).isEmpty())
         assertTrue(ImageItemsCodec.decode("9" + valid.drop(1)).isEmpty()) // unknown version
+    }
+
+    // --- Settings & PdfSettingsCodec ---
+
+    @Test
+    fun settings_defaultWhenNothingSaved() {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        assertEquals(PdfSettings(), vm.settings.value)
+    }
+
+    @Test
+    fun updateSettings_isSavedAndRestored() {
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val changed = PdfSettings(
+            pageSize = PageSize.Custom(305f, 297f),
+            orientation = Orientation.LANDSCAPE,
+            layout = LayoutPreset.FOUR,
+            marginPreset = MarginPreset.CUSTOM,
+            margins = Margins(1f, 2f, 3f, Float.NaN),
+            fitMode = FitMode.COVER
+        )
+        vm.updateSettings { changed }
+        assertEquals(changed, vm.settings.value)
+
+        val restored = SessionViewModel(handle, useCase, tempFiles)
+        assertEquals(changed, restored.settings.value)
+    }
+
+    @Test
+    fun settings_corruptSavedValue_restoresDefault() {
+        for (corrupt in listOf("", "garbage", "1|PRESET|B9|0.0|0.0|AUTO|ONE|NORMAL|10|10|10|10|CONTAIN")) {
+            val handle = SavedStateHandle(mapOf("session_settings" to corrupt))
+            val vm = SessionViewModel(handle, useCase, tempFiles)
+            assertEquals("for \"$corrupt\"", PdfSettings(), vm.settings.value)
+        }
+    }
+
+    @Test
+    fun settingsCodec_roundTrip_everyPageSizeKind() {
+        val all = PaperType.entries.map { PdfSettings(pageSize = PageSize.Preset(it)) } + listOf(
+            PdfSettings(pageSize = PageSize.FitToImage, orientation = Orientation.PORTRAIT),
+            PdfSettings(pageSize = PageSize.Custom(215.9f, 1000f), layout = LayoutPreset.TWO),
+            PdfSettings(marginPreset = MarginPreset.WIDE, margins = Margins(0f, 50f, 12.5f, 7.25f)),
+            PdfSettings(marginPreset = MarginPreset.NONE, fitMode = FitMode.COVER)
+        )
+        for (settings in all) {
+            assertEquals(settings, PdfSettingsCodec.decode(PdfSettingsCodec.encode(settings)))
+        }
+    }
+
+    @Test
+    fun settingsCodec_roundTrip_keepsNaN() {
+        val settings = PdfSettings(
+            pageSize = PageSize.Custom(Float.NaN, Float.NaN),
+            marginPreset = MarginPreset.CUSTOM,
+            margins = Margins(Float.NaN, 10f, Float.NaN, 0f)
+        )
+        val decoded = PdfSettingsCodec.decode(PdfSettingsCodec.encode(settings))!!
+        assertTrue((decoded.pageSize as PageSize.Custom).widthMm.isNaN())
+        assertTrue(decoded.margins.topMm.isNaN())
+        assertEquals(settings, decoded) // Data class equality treats NaN == NaN.
+    }
+
+    @Test
+    fun settingsCodec_corruptData_decodesToNull() {
+        val valid = PdfSettingsCodec.encode(PdfSettings())
+        assertNull(PdfSettingsCodec.decode(""))
+        assertNull(PdfSettingsCodec.decode("garbage"))
+        assertNull(PdfSettingsCodec.decode(valid.substringBeforeLast('|'))) // missing field
+        assertNull(PdfSettingsCodec.decode("$valid|EXTRA")) // extra field
+        assertNull(PdfSettingsCodec.decode("9" + valid.drop(1))) // unknown version
+        assertNull(PdfSettingsCodec.decode(valid.replace("PRESET", "ROUND"))) // unknown page kind
+        assertNull(PdfSettingsCodec.decode(valid.replace("AUTO", "SIDEWAYS"))) // unknown enum
+        assertNull(PdfSettingsCodec.decode(valid.replace("10.0", "ten"))) // not a number
     }
 
     private companion object {

@@ -1,0 +1,140 @@
+package com.kn.jpgtopdf.ui.settings
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kn.jpgtopdf.domain.model.FitMode
+import com.kn.jpgtopdf.domain.model.LayoutPreset
+import com.kn.jpgtopdf.domain.model.MarginPreset
+import com.kn.jpgtopdf.domain.model.Orientation
+import com.kn.jpgtopdf.domain.model.PageSize
+import com.kn.jpgtopdf.domain.model.PaperType
+import com.kn.jpgtopdf.domain.model.PdfSettings
+import com.kn.jpgtopdf.domain.model.SettingsError
+import com.kn.jpgtopdf.domain.model.SettingsValidator
+import com.kn.jpgtopdf.ui.SessionViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import java.text.DecimalFormat
+
+/** Entries of the page size dropdown, in display order. [paper] is null for non-preset sizes. */
+enum class PageSizeOption(val paper: PaperType?) {
+    A4(PaperType.A4), F4(PaperType.F4), A3(PaperType.A3), A5(PaperType.A5),
+    LETTER(PaperType.LETTER), LEGAL(PaperType.LEGAL), FIT_TO_IMAGE(null), CUSTOM(null)
+}
+
+enum class MarginSide { TOP, BOTTOM, LEFT, RIGHT }
+
+/** Everything the Settings screen renders; derived from the session's [PdfSettings]. */
+data class SettingsUiState(
+    val settings: PdfSettings,
+    val errors: Set<SettingsError>
+) {
+    val pageSizeOption: PageSizeOption
+        get() = when (val size = settings.pageSize) {
+            is PageSize.Preset -> PageSizeOption.entries.first { it.paper == size.type }
+            PageSize.FitToImage -> PageSizeOption.FIT_TO_IMAGE
+            is PageSize.Custom -> PageSizeOption.CUSTOM
+        }
+
+    /** Custom width/height, only when the page size is [PageSize.Custom]. */
+    val customSize: PageSize.Custom? get() = settings.pageSize as? PageSize.Custom
+
+    val showCustomMargins: Boolean get() = settings.marginPreset == MarginPreset.CUSTOM
+
+    val isContentTooSmall: Boolean
+        get() = SettingsError.CONTENT_WIDTH_TOO_SMALL in errors ||
+            SettingsError.CONTENT_HEIGHT_TOO_SMALL in errors
+}
+
+/**
+ * Maps Settings screen actions to changes of the session's [PdfSettings]. The settings live in
+ * [SessionViewModel] (part of the session, saved in its `SavedStateHandle`); this ViewModel only
+ * translates and validates. Setting a value that is already current is a no-op, so the UI may
+ * call these from listeners that also fire for programmatic changes.
+ */
+class SettingsViewModel(private val session: SessionViewModel) : ViewModel() {
+
+    val state: StateFlow<SettingsUiState> = session.settings
+        .map(::toUiState)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, toUiState(session.settings.value))
+
+    /**
+     * Switching to [PageSizeOption.CUSTOM] starts from the dimensions of the current preset
+     * (A4 when coming from Sesuai Gambar); an existing custom size is kept.
+     */
+    fun onPageSizeSelected(option: PageSizeOption) = session.updateSettings { s ->
+        val newSize = when (option) {
+            PageSizeOption.FIT_TO_IMAGE -> PageSize.FitToImage
+            PageSizeOption.CUSTOM -> s.pageSize as? PageSize.Custom ?: customFrom(s.pageSize)
+            else -> PageSize.Preset(checkNotNull(option.paper))
+        }
+        s.copy(pageSize = newSize)
+    }
+
+    /** Ignored unless the page size is custom (e.g. text restored into a hidden field). */
+    fun onCustomWidthChanged(text: CharSequence?) = session.updateSettings { s ->
+        val size = s.pageSize as? PageSize.Custom ?: return@updateSettings s
+        s.copy(pageSize = size.copy(widthMm = MmText.parse(text)))
+    }
+
+    fun onCustomHeightChanged(text: CharSequence?) = session.updateSettings { s ->
+        val size = s.pageSize as? PageSize.Custom ?: return@updateSettings s
+        s.copy(pageSize = size.copy(heightMm = MmText.parse(text)))
+    }
+
+    fun onOrientationSelected(orientation: Orientation) =
+        session.updateSettings { it.copy(orientation = orientation) }
+
+    fun onLayoutSelected(layout: LayoutPreset) = session.updateSettings { it.copy(layout = layout) }
+
+    /** Choosing CUSTOM brings back the custom margins entered last time (default 10 mm). */
+    fun onMarginPresetSelected(preset: MarginPreset) =
+        session.updateSettings { it.copy(marginPreset = preset) }
+
+    /** Ignored unless the margin preset is CUSTOM. */
+    fun onMarginChanged(side: MarginSide, text: CharSequence?) = session.updateSettings { s ->
+        if (s.marginPreset != MarginPreset.CUSTOM) return@updateSettings s
+        val mm = MmText.parse(text)
+        val m = s.margins
+        s.copy(
+            margins = when (side) {
+                MarginSide.TOP -> m.copy(topMm = mm)
+                MarginSide.BOTTOM -> m.copy(bottomMm = mm)
+                MarginSide.LEFT -> m.copy(leftMm = mm)
+                MarginSide.RIGHT -> m.copy(rightMm = mm)
+            }
+        )
+    }
+
+    fun onFitModeSelected(fitMode: FitMode) = session.updateSettings { it.copy(fitMode = fitMode) }
+
+    private fun toUiState(settings: PdfSettings) =
+        SettingsUiState(settings, SettingsValidator.validate(settings).toSet())
+
+    private fun customFrom(size: PageSize): PageSize.Custom {
+        val paper = (size as? PageSize.Preset)?.type ?: PaperType.A4
+        return PageSize.Custom(paper.widthMm, paper.heightMm)
+    }
+}
+
+/**
+ * Conversion between millimetre text fields and values. Both `.` and `,` are accepted as the
+ * decimal separator; text that is not a number becomes `NaN`, which `SettingsValidator` rejects,
+ * so an empty or half-typed field shows an error instead of silently keeping an old value.
+ */
+internal object MmText {
+
+    fun parse(text: CharSequence?): Float =
+        text?.toString()?.trim()?.replace(',', '.')?.toFloatOrNull() ?: Float.NaN
+
+    /** Up to 2 decimals with the device's decimal separator; `NaN` → empty text. */
+    fun format(mm: Float): String = if (mm.isNaN()) "" else DecimalFormat("0.##").format(mm.toDouble())
+
+    /** True if [text] already shows [mm], so the field must not be overwritten (keeps the cursor). */
+    fun shows(text: CharSequence?, mm: Float): Boolean {
+        val current = parse(text)
+        return current == mm || (current.isNaN() && mm.isNaN())
+    }
+}
