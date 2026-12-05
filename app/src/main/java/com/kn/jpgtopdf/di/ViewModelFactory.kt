@@ -8,9 +8,11 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.kn.jpgtopdf.JpgToPdfApp
+import com.kn.jpgtopdf.domain.usecase.GeneratePdfUseCase
 import com.kn.jpgtopdf.domain.usecase.GeneratePreviewUseCase
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
+import com.kn.jpgtopdf.ui.export.ExportViewModel
 import com.kn.jpgtopdf.ui.settings.SettingsViewModel
 
 /**
@@ -41,6 +43,13 @@ object ViewModelFactory : ViewModelProvider.Factory {
             SettingsViewModel(
                 session = checkNotNull(this[SESSION_KEY]) { "SettingsViewModel needs SESSION_KEY" },
                 generatePreview = GeneratePreviewUseCase(appContainer().pdfRepository)
+            )
+        }
+        initializer {
+            ExportViewModel(
+                session = checkNotNull(this[SESSION_KEY]) { "ExportViewModel needs SESSION_KEY" },
+                generatePdf = GeneratePdfUseCase(appContainer().pdfRepository, appContainer().exportRepository),
+                savedStateHandle = createSavedStateHandle()
             )
         }
     }

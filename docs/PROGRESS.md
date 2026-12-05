@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T5.2
+**Task berikutnya:** T5.3
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -45,7 +45,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T4.3 | Pratinjau PdfRenderer | ✅ |
 | T4.4 | Simpan pengaturan (DataStore) | ✅ |
 | T5.1 | ExportOptions & GenerateFileNameUseCase | ✅ |
-| T5.2 | Layar Ekspor: buat PDF, progres, batal | ⬜ |
+| T5.2 | Layar Ekspor: buat PDF, progres, batal | ✅ |
 | T5.3 | Simpan satu PDF / ZIP | ⬜ |
 | T5.4 | Simpan ke folder | ⬜ |
 | T5.5 | Bagikan | ⬜ |
@@ -59,6 +59,27 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T5.2 — Layar Ekspor: buat PDF, progres, batal — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 276 test, 0 gagal (+37). `GeneratePdfUseCaseTest` (14): SINGLE (1 file, semua gambar, folder dikosongkan dulu, kualitas → DPI/JPEG, progres per halaman, gagal → tanpa sisa file); tanpa gambar valid (semua mode) → `NO_VALID_IMAGES` tanpa generate; FOLDER (satu file `_001`… per gambar valid, `forceOnePerPage`, progres `0..n`, gagal di gambar ke-2 → file sebelumnya dihapus); ZIP (nama arsip dari `zipFileName`, entri `_001`…, PDF individual dihapus, gagal ZIP → tanpa sisa); batal saat SINGLE dan di antara file FOLDER → `Cancelled` + semua file parsial dihapus; `discard`. `ExportViewModelTest` (23): state awal, mode/kualitas ke sesi, nama otomatis stabil lewat `SavedStateHandle`, nama dibuat dari waktu klik jika tidak diubah / disanitasi jika diketik / kosong → otomatis, tiga mode, kualitas ke engine, tanpa gambar, gagal + coba lagi, progres `Generating(page,total)`, batal → `Cancelled` + cache kosong + bisa buat lagi, klik ganda & ubah opsi saat berjalan diabaikan, ubah mode/kualitas/nama setelah hasil → `Idle` + file dibuang, opsi sama tidak membuang hasil.
+- Uji manual (emulator API 37, 3 gambar, pengaturan Lanskap/4 per hal/Lebar): tampilan sesuai spec 04 §3 (radio mode, kualitas + teks bantuan, nama file dengan suffix `.pdf`/`.zip`) ✅. **Satu PDF:** progres "Menyiapkan…", opsi nonaktif saat berjalan, hasil "Halaman 1, File 1, 37 kB"; nama file memakai waktu klik (`...134818`), bukan waktu layar dibuka (`...134809`) ✅. **Ganti mode setelah hasil:** kartu hilang, `cache/export/` kosong ✅. **ZIP:** hanya `.zip` di cache; isi diperiksa: `<nama>_001.pdf`, `_002.pdf`, `_003.pdf`; ukuran 78.739 B = "79 kB" di kartu ✅. **Folder (Tinggi):** 3 file, 267.399 B = "267 kB" ✅. **Batal:** Buat PDF lalu Batal beruntun → "Pembuatan PDF dibatalkan.", `cache/export/` kosong ✅. **Rotasi** dengan hasil tampil: mode, kualitas, nama, kartu hasil tetap ✅. `logcat -b crash` tanpa entri aplikasi ✅. Rotasi emulator dikembalikan ke otomatis.
+- **Belum diuji manual:** rotasi *saat* proses berjalan dan batal di tengah proses panjang (gambar uji terlalu kecil, selesai < 1 dtk); dicakup unit test (`cancel_*`, `progress_isShownWhileGenerating`) dan jalur yang sama dengan Batal beruntun di atas. Pembersihan saat keluar layar (VM dibersihkan → job dibatalkan → use case menghapus file) hanya lewat desain/unit test.
+- File baru: `ui/export/ExportViewModel.kt`, `domain/usecase/GeneratePdfUseCase.kt`
+- File diubah: `ui/export/ExportFragment.kt`, `res/layout/fragment_export.xml`, `res/values/strings.xml`
+- File baru/diubah di luar daftar "File" (alasan teknis):
+  - `domain/repository/ExportRepository.kt` (baru), `data/repository/ExportRepositoryImpl.kt` (baru), `data/storage/ZipWriter.kt` (baru): spec 01 sudah menyebut ketiganya; dibutuhkan use case untuk mengosongkan `cache/export/`, menghapus file parsial, dan membuat ZIP (`java.util.zip`, tanpa dependency baru). Domain tetap tanpa import Android. `ExportRepository` kelak dipakai simpan/bagikan (T5.3–T5.5).
+  - `data/storage/TempFileManager.kt`: tambah `clearExportFiles()`.
+  - `di/AppContainer.kt`, `di/ViewModelFactory.kt`: `exportRepository`, initializer `ExportViewModel` (sesi lewat `SESSION_KEY` seperti `SettingsViewModel`).
+  - Test baru: `domain/usecase/ExportFakes.kt` (fake `ExportRepository` & `PdfRepository`), `GeneratePdfUseCaseTest`, `ui/export/ExportViewModelTest`.
+- Catatan:
+  - **Pembatalan (catatan T3.4):** `PdfRepository.generate` tetap meneruskan `CancellationException`. `GeneratePdfUseCase` menangkapnya, menghapus semua file yang sempat dibuat (di `NonCancellable`), lalu mengembalikan `ExportResult.Cancelled`; `ExportViewModel` memetakannya ke `ExportPhase.Cancelled` (teks "Pembuatan PDF dibatalkan."). Jika scope ViewModel sendiri dibatalkan (layar ditinggalkan), `catch` di ViewModel mengisi `Cancelled` lalu melempar ulang.
+  - **Nama arsip ZIP** dari `GenerateFileNameUseCase.zipFileName(base)`; entri di dalamnya `fileNames(base, ZIP, n)`.
+  - **Alur:** `Idle → Generating(page,total) → Done | Failed | Cancelled`. Total halaman 0 (progres tak tentu, "Menyiapkan…") sampai diketahui; mode terpisah mengetahui total dari awal (`0..n` file). Progres mode terpisah dihitung per file (satu gambar = satu halaman).
+  - **Nama file:** field berisi nama otomatis saat layar dibuka (disimpan di `SavedStateHandle` bersama teks ketikan). Jika saat **Buat PDF** teksnya masih sama dengan nama otomatis awal, nama dibuat ulang dari waktu klik (spec 02 §8); jika tidak, `sanitize`. Mode FOLDER menampilkan teks bantuan "Nomor urut (_001, _002, …) ditambahkan otomatis."
+  - **Kartu hasil:** `Halaman` (total), `File` (jumlah file di cache; ZIP = 1), `Ukuran` (`Formatter.formatShortFileSize`, jadi "kB"/"MB" mengikuti sistem). Tombol Simpan/Bagikan/Mulai Baru belum ada (T5.3, T5.5, T5.6).
+  - **Membuang hasil:** ubah mode/kualitas/nama setelah `Done` → `Idle` dan `cache/export/` dikosongkan; setelah `Failed`/`Cancelled` hanya pesan dihapus. Ubah opsi diabaikan saat berjalan (kontrol dinonaktifkan di UI).
+  - **Batas yang diketahui:** `ExportViewModel` milik fragment, jadi keluar dari layar membatalkan proses dan menghilangkan kartu hasil; file hasil tetap di cache sampai ekspor berikutnya / Mulai Baru (T5.6). Sesi/pengaturan tidak bisa berubah dari layar ini.
 
 ### T5.1 — ExportOptions & GenerateFileNameUseCase — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

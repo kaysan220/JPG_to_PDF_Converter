@@ -57,6 +57,11 @@ class TempFileManager(
      */
     fun previewFile(): File? = ensureDir(previewDir)?.let { File(it, PREVIEW_FILE_NAME) }
 
+    /** Deletes every file in `cache/export/`. Blocking: call from a background dispatcher. */
+    fun clearExportFiles() {
+        exportDir.listFiles()?.forEach(::deleteQuietly)
+    }
+
     private fun ensureDir(dir: File): File? = try {
         if (dir.isDirectory || dir.mkdirs()) dir else null
     } catch (_: SecurityException) {

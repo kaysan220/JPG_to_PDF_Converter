@@ -8,10 +8,13 @@ import com.kn.jpgtopdf.data.image.ImageMetadataReader
 import com.kn.jpgtopdf.data.local.SettingsDataStore
 import com.kn.jpgtopdf.data.pdf.PdfGenerator
 import com.kn.jpgtopdf.data.pdf.PdfPreviewRenderer
+import com.kn.jpgtopdf.data.repository.ExportRepositoryImpl
 import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
 import com.kn.jpgtopdf.data.repository.PdfRepositoryImpl
 import com.kn.jpgtopdf.data.repository.SettingsRepositoryImpl
 import com.kn.jpgtopdf.data.storage.TempFileManager
+import com.kn.jpgtopdf.data.storage.ZipWriter
+import com.kn.jpgtopdf.domain.repository.ExportRepository
 import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.PdfRepository
 import com.kn.jpgtopdf.domain.repository.SettingsRepository
@@ -54,6 +57,14 @@ class AppContainer(context: Context) {
             // One instance: its lock serializes every access to the preview file.
             previewRenderer = PdfPreviewRenderer(),
             tempFileManager = tempFileManager,
+            dispatchers = dispatchers
+        )
+    }
+
+    val exportRepository: ExportRepository by lazy {
+        ExportRepositoryImpl(
+            tempFileManager = tempFileManager,
+            zipWriter = ZipWriter(),
             dispatchers = dispatchers
         )
     }

@@ -102,4 +102,35 @@
     <string name="settings_error_content_too_small">Area isi halaman kurang dari %1$d mm. Perkecil margin atau perbesar ukuran halaman.</string>
     <string name="settings_fit_to_image_help">Satu gambar per halaman, ukuran dan arah halaman mengikuti gambar. Orientasi dan Gambar per halaman tidak berlaku untuk Sesuai Gambar.</string>
     <string name="action_next_export">Lanjut ke Ekspor</string>
+
+    <!-- Export -->
+    <string name="export_mode">Mode</string>
+    <string name="export_mode_single">Satu PDF</string>
+    <string name="export_mode_folder">Satu PDF per gambar (folder)</string>
+    <string name="export_mode_zip">Satu PDF per gambar (ZIP)</string>
+    <string name="export_quality">Kualitas</string>
+    <string name="quality_high">Tinggi</string>
+    <string name="quality_balanced">Seimbang</string>
+    <string name="quality_small">Kecil</string>
+    <string name="quality_high_help">Paling tajam (hingga 300 DPI). Ukuran file paling besar.</string>
+    <string name="quality_balanced_help">Cukup tajam untuk layar dan cetak biasa (hingga 150 DPI).</string>
+    <string name="quality_small_help">Ukuran file paling kecil (hingga 96 DPI). Cocok untuk dikirim lewat pesan.</string>
+    <string name="export_file_name">Nama file</string>
+    <string name="export_file_name_numbered">Nomor urut (_001, _002, …) ditambahkan otomatis.</string>
+    <string name="export_suffix_pdf" translatable="false">.pdf</string>
+    <string name="export_suffix_zip" translatable="false">.zip</string>
+    <string name="action_generate_pdf">Buat PDF</string>
+    <string name="action_cancel">Batal</string>
+    <string name="export_progress_preparing">Menyiapkan…</string>
+    <string name="export_progress">Halaman %1$d dari %2$d</string>
+    <string name="export_result_title">PDF siap</string>
+    <string name="export_result_pages">Halaman: %1$d</string>
+    <string name="export_result_files">File: %1$d</string>
+    <string name="export_result_size">Ukuran: %1$s</string>
+    <string name="export_cancelled">Pembuatan PDF dibatalkan.</string>
+    <string name="export_error_no_images">Tidak ada gambar yang bisa dibaca untuk diekspor.</string>
+    <string name="export_error_image">Gambar "%1$s" tidak bisa dibaca. Hapus gambar itu di Kelola Gambar.</string>
+    <string name="export_error_memory">Memori tidak cukup untuk membuat PDF. Coba kualitas Kecil.</string>
+    <string name="export_error_write">Gagal menulis file. Periksa ruang penyimpanan lalu coba lagi.</string>
+    <string name="export_error_generic">PDF gagal dibuat. Coba lagi.</string>
 </resources>

@@ -1,24 +1,180 @@
 package com.kn.jpgtopdf.ui.export
 
 import android.os.Bundle
+import android.text.format.Formatter
 import android.view.View
+import androidx.core.view.children
+import androidx.core.view.isVisible
+import androidx.core.widget.TextViewCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.navigation.navGraphViewModels
+import com.google.android.material.color.MaterialColors
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentExportBinding
+import com.kn.jpgtopdf.di.ViewModelFactory
+import com.kn.jpgtopdf.domain.model.ExportError
+import com.kn.jpgtopdf.domain.model.ExportMode
+import com.kn.jpgtopdf.domain.model.Quality
+import com.kn.jpgtopdf.ui.SessionViewModel
+import kotlinx.coroutines.launch
 
+/**
+ * Export screen. It is drawn from [ExportViewModel.state] only; user input goes to the ViewModel.
+ * Listeners ignore callbacks raised while [render] sets values programmatically.
+ */
 class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private var _binding: FragmentExportBinding? = null
     private val binding get() = _binding!!
 
+    private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
+
+    private val viewModel: ExportViewModel by viewModels(
+        extrasProducer = {
+            MutableCreationExtras(defaultViewModelCreationExtras).apply {
+                set(ViewModelFactory.SESSION_KEY, session)
+            }
+        }
+    ) { ViewModelFactory }
+
+    private var isRendering = false
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentExportBinding.bind(view)
-        // Empty placeholder (T0.3). Export screen is built in M5.
+
+        binding.radioGroupMode.setOnCheckedChangeListener { _, checkedId ->
+            if (isRendering) return@setOnCheckedChangeListener
+            MODE_RADIOS.entries.firstOrNull { it.value == checkedId }?.key?.let(viewModel::onModeSelected)
+        }
+        binding.toggleQuality.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (isRendering || !isChecked) return@addOnButtonCheckedListener
+            QUALITY_BUTTONS.entries.firstOrNull { it.value == checkedId }?.key?.let(viewModel::onQualitySelected)
+        }
+        binding.editName.doAfterTextChanged { if (!isRendering) viewModel.onNameChanged(it?.toString().orEmpty()) }
+        binding.buttonGenerate.setOnClickListener { viewModel.onGenerateClicked() }
+        binding.buttonCancel.setOnClickListener { viewModel.onCancelClicked() }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect(::render)
+            }
+        }
+    }
+
+    private fun render(state: ExportUiState) {
+        isRendering = true
+        try {
+            val modeRadio = MODE_RADIOS.getValue(state.mode)
+            if (binding.radioGroupMode.checkedRadioButtonId != modeRadio) binding.radioGroupMode.check(modeRadio)
+            val qualityButton = QUALITY_BUTTONS.getValue(state.quality)
+            if (binding.toggleQuality.checkedButtonId != qualityButton) binding.toggleQuality.check(qualityButton)
+            binding.textQualityHelp.setText(QUALITY_HELP.getValue(state.quality))
+
+            // Only write the name if it differs, so typing keeps the cursor.
+            if (binding.editName.text?.toString() != state.name) binding.editName.setText(state.name)
+            binding.inputLayoutName.suffixText = getString(
+                if (state.mode == ExportMode.SEPARATE_TO_ZIP) R.string.export_suffix_zip else R.string.export_suffix_pdf
+            )
+            binding.inputLayoutName.helperText =
+                if (state.mode == ExportMode.SEPARATE_TO_FOLDER) getString(R.string.export_file_name_numbered) else null
+
+            val enabled = state.optionsEnabled
+            binding.radioGroupMode.children.forEach { it.isEnabled = enabled }
+            binding.toggleQuality.children.forEach { it.isEnabled = enabled }
+            binding.inputLayoutName.isEnabled = enabled
+
+            renderPhase(state.phase)
+        } finally {
+            isRendering = false
+        }
+    }
+
+    private fun renderPhase(phase: ExportPhase) {
+        val generating = phase as? ExportPhase.Generating
+        binding.layoutProgress.isVisible = generating != null
+        binding.buttonGenerate.isVisible = generating == null
+        if (generating != null) {
+            val known = generating.total > 0
+            binding.textProgress.text = if (known) {
+                getString(R.string.export_progress, generating.page, generating.total)
+            } else {
+                getString(R.string.export_progress_preparing)
+            }
+            if (known) {
+                binding.progressExport.isIndeterminate = false
+                binding.progressExport.max = generating.total
+                binding.progressExport.setProgressCompat(generating.page, true)
+            } else {
+                binding.progressExport.isIndeterminate = true
+            }
+        }
+
+        val done = phase as? ExportPhase.Done
+        binding.cardResult.isVisible = done != null
+        if (done != null) {
+            binding.textResultPages.text = getString(R.string.export_result_pages, done.pageCount)
+            binding.textResultFiles.text = getString(R.string.export_result_files, done.fileCount)
+            binding.textResultSize.text =
+                getString(R.string.export_result_size, Formatter.formatShortFileSize(requireContext(), done.totalBytes))
+        }
+
+        val status = when (phase) {
+            is ExportPhase.Failed -> failureText(phase.error, phase.detail)
+            ExportPhase.Cancelled -> getString(R.string.export_cancelled)
+            else -> null
+        }
+        binding.textStatus.isVisible = status != null
+        if (status != null) {
+            binding.textStatus.text = status
+            val color = MaterialColors.getColor(
+                binding.textStatus,
+                if (phase is ExportPhase.Failed) androidx.appcompat.R.attr.colorError
+                else com.google.android.material.R.attr.colorOnSurfaceVariant
+            )
+            binding.textStatus.setTextColor(color)
+            TextViewCompat.setCompoundDrawableTintList(
+                binding.textStatus, android.content.res.ColorStateList.valueOf(color)
+            )
+        }
+    }
+
+    private fun failureText(error: ExportError, detail: String?): String = when (error) {
+        ExportError.NO_VALID_IMAGES -> getString(R.string.export_error_no_images)
+        ExportError.IMAGE_UNREADABLE ->
+            if (detail != null) getString(R.string.export_error_image, detail)
+            else getString(R.string.export_error_generic)
+        ExportError.OUT_OF_MEMORY -> getString(R.string.export_error_memory)
+        ExportError.WRITE_FAILED -> getString(R.string.export_error_write)
+        ExportError.UNKNOWN -> getString(R.string.export_error_generic)
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         _binding = null
+    }
+
+    private companion object {
+        val MODE_RADIOS = mapOf(
+            ExportMode.SINGLE_PDF to R.id.radio_mode_single,
+            ExportMode.SEPARATE_TO_FOLDER to R.id.radio_mode_folder,
+            ExportMode.SEPARATE_TO_ZIP to R.id.radio_mode_zip
+        )
+        val QUALITY_BUTTONS = mapOf(
+            Quality.HIGH to R.id.button_quality_high,
+            Quality.BALANCED to R.id.button_quality_balanced,
+            Quality.SMALL to R.id.button_quality_small
+        )
+        val QUALITY_HELP = mapOf(
+            Quality.HIGH to R.string.quality_high_help,
+            Quality.BALANCED to R.string.quality_balanced_help,
+            Quality.SMALL to R.string.quality_small_help
+        )
     }
 }
