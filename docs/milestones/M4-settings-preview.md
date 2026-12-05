@@ -38,7 +38,7 @@ Langkah:
 **File:** `data/pdf/PdfPreviewRenderer.kt`, `domain/usecase/GeneratePreviewUseCase.kt`, `PdfRepository` (tambah fungsi render halaman), `SettingsViewModel.kt`, `SettingsFragment.kt`, `fragment_settings.xml`
 
 Langkah:
-1. Perubahan pengaturan/gambar → `debounce(300)` → `collectLatest` → buat `preview.pdf` (72 DPI) memakai `PdfGenerator` yang sama.
+1. Perubahan pengaturan/gambar → `debounce(300)` → `collectLatest` → buat `preview.pdf` (72 DPI, JPEG q80) memakai `PdfGenerator` yang sama.
 2. Render halaman aktif ke `Bitmap` selebar view dengan `PdfRenderer`; akses diserialkan dengan `Mutex`; semua resource ditutup.
 3. Navigasi halaman `‹ x dari y ›`; jika jumlah halaman berkurang, halaman aktif disesuaikan.
 4. Loading indicator saat render; pesan jika gagal.

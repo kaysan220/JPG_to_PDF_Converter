@@ -39,6 +39,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T3.3 | BitmapDecoder | ✅ |
 | T3.4 | PdfGenerator & PdfRepository | ✅ |
 | T3.5 | Uji ukuran file per kualitas | ✅ |
+| T3.6 | Penulis PDF JPEG | ✅ |
 | T4.1 | Layar Pengaturan (UI & state) | ⬜ |
 | T4.2 | Aturan opsi nonaktif & validasi | ⬜ |
 | T4.3 | Pratinjau PdfRenderer | ⬜ |
@@ -58,6 +59,27 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T3.6 — Penulis PDF JPEG — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL (tidak berubah, cek regresi); `connectedDebugAndroidTest` ✅ BUILD SUCCESSFUL di emulator `Medium_Phone_API_37.0` (API 37): 16 test, 0 gagal (`PdfGeneratorTest` 15 = 12 lama + 3 baru, `ExampleInstrumentedTest` 1)
+- File baru: `data/pdf/JpegPdfWriter.kt`
+- File diubah: `data/pdf/PdfGenerator.kt`, `domain/repository/PdfRepository.kt`, `data/repository/PdfRepositoryImpl.kt`, `androidTest/.../data/pdf/PdfGeneratorTest.kt`
+- Dokumen diubah (disetujui pengguna sebelum T3.6): `DECISIONS.md` (D26; D04 diganti, D16 direvisi), spec 00 §4, spec 01 §1 & §3 (`Quality(maxDpi, jpegQuality)`: dokumen saja, kode menyusul di T5.1), spec 02 §6 & §7 (pratinjau 72 dpi/q80 disetujui), spec 03 §4 & §5, milestone M3 (T3.6 baru) & M4 T4.3 (72 DPI, JPEG q80).
+- Catatan:
+  - `JpegPdfWriter`: PDF 1.4 minimal, streaming ke `OutputStream` (buffer 64 KB): header + komentar biner, Image XObject per gambar (`/DCTDecode`, `/DeviceRGB`, 8 bit) ditulis langsung saat digambar, content stream & objek Page di `endPage`, lalu Pages, Catalog, `xref` (entri 20 byte, offset dihitung dari byte yang ditulis) dan `trailer` di `finish`. Koordinat masuk = point, origin kiri atas (`RectPt`); dibalik ke ruang PDF di writer. Per gambar: `q · re W n (clip sel) · cm · Do · Q`.
+  - `PdfGenerator.generate(images, settings, maxDpi, jpegQuality, forceOnePerPage, outFile, onProgress)`; `PdfRepository.generate(..., maxDpi, jpegQuality, ...)` ikut berubah. Per gambar: decode → jika `hasAlpha()` komposit ke bitmap putih baru (sumber langsung di-recycle; sesaat ada 2 bitmap hanya untuk gambar beralpha) → `compress(JPEG, q)` ke satu buffer yang dipakai ulang → `recycle()` → tulis XObject. Ukuran halaman tetap dibulatkan ke point bulat. Pemetaan error/batal/hapus file sama seperti T3.4; `compress()` yang mengembalikan `false` → `Failure(UNKNOWN, nama)`.
+  - Test baru: `imagesAreStoredAsJpeg_dctDecode` (jumlah `/DCTDecode` = jumlah gambar, tanpa `/FlateDecode`, header/`%%EOF`), `transparentPng_becomesWhite_notBlack` (PNG transparan penuh dirender `PdfRenderer` di atas bitmap hitam → putih), `cover_imageIsClippedToCell` (gambar 4:1 COVER: margin tetap putih, sel merah).
+  - **Ukuran file per kualitas** (set yang sama dengan T3.5: 10 JPEG, A4, AUTO, 1/hal, margin NORMAL, Pas; sumber 20,19 MB; waktu di emulator):
+
+    | Kualitas | DPI / q | T3.5 (`PdfDocument`) | T3.6 (JPEG) | Perubahan | Waktu T3.5 → T3.6 |
+    |---|---|---|---|---|---|
+    | HIGH | 300 / 90 | 128,08 MB | 10,16 MB (10.648.701 B) | −92% | 20,1 s → 3,5 s |
+    | BALANCED | 150 / 85 | 39,36 MB | 2,27 MB (2.378.377 B) | −94% | 5,1 s → 2,0 s |
+    | SMALL | 96 / 75 | 17,03 MB | 0,83 MB (871.400 B) | −95% | 2,6 s → 1,6 s |
+
+    Tambahan, 12 gambar (termasuk 2 PNG), 4/hal, 3 halaman: HIGH 2,53 MB · BALANCED 0,70 MB · SMALL 0,29 MB (T3.5: 30,15 / 8,46 / 3,52 MB).
+  - Hasil wajar: HIGH kini ± setengah ukuran JPEG sumber; nilai DPI/q awal **tidak** perlu diubah, tidak ada usulan baru. Kualitas visual belum dinilai dengan mata (hanya uji piksel); dicek di T7.1 (uji fungsional "Kualitas") dengan foto kamera asli.
 
 ### T3.5 — Uji engine & ukuran file per kualitas — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
@@ -450,6 +472,7 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
+- ✅ **Diputuskan 2026-12-05: opsi 2** → `DECISIONS.md` D26, task T3.6. Catatan asli di bawah dipertahankan sebagai riwayat.
 - **Ukuran PDF (dari T3.5):** dengan `PdfDocument` saat ini, 10 foto 8–16 MP menjadi 128/39/17 MB untuk HIGH/BALANCED/SMALL, karena bitmap disimpan lossless. Menurunkan DPI saja tidak cukup (ukuran ~ sebanding DPI²: SMALL 72 DPI ≈ 9,6 MB, 50 DPI ≈ 4,6 MB, tetapi kualitas cetak buruk). Pilihan:
   1. Ubah DPI (mis. HIGH 200, BALANCED 120, SMALL 72) → kira-kira 57/25/10 MB. Murah, tetapi tetap besar.
   2. Ganti engine penulisan PDF dengan penulis PDF minimal buatan sendiri yang menyematkan gambar sebagai JPEG (`DCTDecode`, `Bitmap.compress(JPEG, q)` per gambar) — tanpa dependency baru; kualitas = DPI + kualitas JPEG. Perkiraan ukuran jauh lebih kecil (mendekati ukuran JPEG sumber atau di bawahnya). Perubahan besar pada spec 02 §7 / 03 §4 dan `PdfGenerator`; pratinjau `PdfRenderer` tetap bisa dipakai.

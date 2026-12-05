@@ -62,7 +62,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | target/compileSdk | Stabil terbaru saat M0 |
 | Build | Gradle Kotlin DSL + `gradle/libs.versions.toml` |
 | Async | Coroutines + StateFlow |
-| PDF | `PdfDocument` (buat), `PdfRenderer` (pratinjau) |
+| PDF | Penulis PDF minimal buatan sendiri, gambar sebagai JPEG/`DCTDecode` (buat, D26), `PdfRenderer` (pratinjau) |
 | Penyimpanan pengaturan | DataStore Preferences |
 | Database | Tidak ada |
 | DI | Manual: `AppContainer` + constructor injection + `ViewModelFactory` |

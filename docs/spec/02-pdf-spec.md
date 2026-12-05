@@ -67,22 +67,27 @@ Validasi: lebar dan tinggi area isi ≥ 20 mm. Jika tidak, pengaturan ditolak da
 | CONTAIN (default) | Skala = `min(selW/imgW, selH/imgH)`. Seluruh gambar terlihat, di tengah sel |
 | COVER | Skala = `max(selW/imgW, selH/imgH)`. Sel terisi penuh, di tengah, bagian luar sel di-clip |
 
-`imgW`/`imgH` adalah dimensi **setelah rotasi**. Hasil berupa `RectPt` tujuan gambar; untuk COVER, `PdfGenerator` wajib `clipRect` ke sel.
+`imgW`/`imgH` adalah dimensi **setelah rotasi**. Hasil berupa `RectPt` tujuan gambar; untuk COVER, `PdfGenerator` wajib meng-clip gambar ke sel (clip path persegi sel `re W n` di content stream PDF, lihat §7 dan spec 03 §4).
 
 ## 7. Kualitas
-`PdfDocument` tidak punya pengaturan kompresi, jadi kualitas = **resolusi efektif maksimum** gambar terhadap ukuran tampilnya di halaman.
+Setiap gambar disimpan di PDF sebagai **JPEG** (`DCTDecode`, lihat D26). Kualitas ditentukan oleh dua nilai:
+1. **DPI maksimum** — resolusi efektif maksimum gambar terhadap ukuran tampilnya di halaman.
+2. **Kualitas JPEG** — nilai `quality` (0–100) untuk `Bitmap.compress(JPEG, quality)`.
 
-| Preset | DPI maksimum |
-|---|---|
-| HIGH | 300 |
-| BALANCED (default) | 150 |
-| SMALL | 96 |
-| Pratinjau (internal) | 72 |
+| Preset | DPI maksimum | Kualitas JPEG |
+|---|---|---|
+| HIGH | 300 | 90 |
+| BALANCED (default) | 150 | 85 |
+| SMALL | 96 | 75 |
+| Pratinjau (internal) | 72 | 80 |
 
 Perhitungan piksel target: `targetPx = ukuranTujuanPt / 72 * maxDpi`.
 - Hanya memperkecil, **tidak pernah** memperbesar.
 - File sumber tidak pernah diubah.
-- Nilai DPI diverifikasi di T3.5; perubahan dicatat di `DECISIONS.md`.
+- **Latar putih:** JPEG tidak punya transparansi. Gambar dengan alpha (PNG transparan) dikomposit ke latar putih **sebelum** dikompres, sehingga area transparan menjadi putih (bukan hitam).
+- Halaman PDF tanpa isi lain berlatar putih.
+- **COVER:** gambar ditempatkan di `RectPt` tujuan dan bagian di luar sel di-clip (clip path persegi sel di content stream PDF). Piksel target dihitung dari ukuran tujuan penuh, termasuk bagian yang ter-clip.
+- Nilai awal di atas diverifikasi di T3.6 (ukuran file dibandingkan dengan T3.5); perubahan dicatat di `DECISIONS.md`.
 
 ## 8. Nama file
 Nama dasar: `JPG to PDF-<yyyyMMdd>-<HHmmss>`, memakai waktu saat **Buat PDF** ditekan, format 24 jam, zona waktu perangkat.

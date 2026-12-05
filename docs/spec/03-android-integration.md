@@ -28,45 +28,55 @@ Jika tidak ada aplikasi kamera (`ActivityNotFoundException`), tampilkan pesan.
 ## 4. Engine PDF (`data/pdf/PdfGenerator`)
 Satu engine untuk **ekspor dan pratinjau**.
 
+PDF ditulis oleh penulis PDF minimal buatan sendiri (`data/pdf/JpegPdfWriter`, D26), **bukan** `PdfDocument`. Gambar disimpan sebagai JPEG (`DCTDecode`). Tanpa dependency baru.
+
 ```text
-List<ImageItem> + PdfSettings + dpi
+List<ImageItem> + PdfSettings + maxDpi + jpegQuality
         │
         ▼
 CalculatePageLayoutUseCase → List<PageLayout>
         │
+        ▼  buka JpegPdfWriter(FileOutputStream(cacheFile))   ← menulis langsung (streaming)
         ▼  untuk setiap PageLayout:
-startPage(PageInfo(widthPt.roundToInt(), heightPt.roundToInt(), nomor))
+mulai halaman (MediaBox widthPt × heightPt)
         │
         ▼  untuk setiap PlacedImage:
 fitImage() → RectPt tujuan
 BitmapDecoder.decode(uri, targetW, targetH, totalRotation)
-canvas.save(); clipRect(sel); drawBitmap(bitmap, null, tujuan, Paint(FILTER_BITMAP_FLAG)); canvas.restore()
+jika bitmap punya alpha → komposit ke latar putih
+bitmap.compress(JPEG, jpegQuality) → byte JPEG
 bitmap.recycle()
+tulis Image XObject (/Filter /DCTDecode, /DeviceRGB, 8 bit, lebar/tinggi piksel)
+content stream: q · clip persegi sel (re W n) · cm ke RectPt tujuan · Do · Q
         │
         ▼
-finishPage → onProgress(halaman, total) → coroutineContext.ensureActive()
+selesai halaman → onProgress(halaman, total) → coroutineContext.ensureActive()
         │
         ▼
-writeTo(FileOutputStream(cacheFile)) → close()
+Pages, Catalog, tabel xref, trailer → close()
 ```
 
 Aturan:
-- Hanya **satu bitmap besar** di memori dalam satu waktu.
+- Koordinat `RectPt` (origin kiri atas) dibalik ke koordinat PDF (origin kiri bawah): `yPdf = tinggiHalaman − top − height`.
+- Latar halaman putih (halaman PDF kosong = putih). Area transparan PNG menjadi putih karena dikomposit sebelum kompresi JPEG (spec 02 §7).
+- COVER: clip ke sel wajib; CONTAIN boleh memakai clip yang sama (tidak berpengaruh).
+- Hanya **satu bitmap besar** dan **satu buffer JPEG** di memori dalam satu waktu; byte JPEG langsung ditulis ke file lalu dibuang.
 - Dijalankan di `Dispatchers.Default` (decode di dalamnya boleh memanggil IO).
-- `PdfDocument.close()` selalu dipanggil (`try/finally`), termasuk saat gagal atau dibatalkan. File setengah jadi dihapus saat gagal/batal.
+- Writer/stream selalu ditutup (`try/finally`), termasuk saat gagal atau dibatalkan. File setengah jadi dihapus saat gagal/batal.
 - `OutOfMemoryError` ditangkap per gambar dan dikembalikan sebagai `ExportError.OUT_OF_MEMORY`.
+- PDF hasil harus bisa dibuka `PdfRenderer` (pratinjau, §5) dan aplikasi PDF umum.
 
 ### BitmapDecoder
 1. Baca bounds (`inJustDecodeBounds`).
 2. Hitung `inSampleSize` pangkat 2 terbesar yang hasilnya masih ≥ target.
-3. Decode dengan `inPreferredConfig = ARGB_8888` (PNG transparan digambar di atas latar putih).
+3. Decode dengan `inPreferredConfig = ARGB_8888` (alpha dipertahankan; komposit ke latar putih dilakukan `PdfGenerator` sebelum kompresi JPEG).
 4. Skala ke ukuran target jika masih lebih besar (tidak pernah diperbesar).
 5. Terapkan rotasi dengan `Matrix`.
 6. Bitmap antara langsung di-recycle.
 
 ## 5. Pratinjau (`data/pdf/PdfPreviewRenderer`)
 - ViewModel memakai `debounce(300)` pada perubahan pengaturan, lalu `collectLatest` (proses lama otomatis batal).
-- PDF pratinjau dibuat dengan DPI 72 ke `cache/preview/preview.pdf` (ditimpa).
+- PDF pratinjau dibuat dengan DPI 72 dan kualitas JPEG 80 (spec 02 §7) ke `cache/preview/preview.pdf` (ditimpa).
 - Hanya halaman yang sedang ditampilkan yang dirender `PdfRenderer` → `Bitmap` selebar view.
 - `PdfRenderer`, `Page`, dan `ParcelFileDescriptor` selalu ditutup.
 - Rendering di luar main thread; `PdfRenderer` tidak thread-safe, jadi akses diserialkan (`Mutex`).

@@ -17,7 +17,8 @@ interface PdfRepository {
     /**
      * Builds one PDF from the valid [images] (invalid ones are skipped).
      *
-     * @param dpi maximum effective resolution of the images on the page (spec 02 §7).
+     * @param maxDpi maximum effective resolution of the images on the page (spec 02 §7).
+     * @param jpegQuality JPEG quality 0–100 used for every image (spec 02 §7).
      * @param forceOnePerPage `true` forces one image per page whatever `settings.layout` says.
      * @param onProgress called after each finished page with (page, totalPages), off the main thread.
      * @return [ExportResult.Success] with one file, or [ExportResult.Failure]. Nothing is left on
@@ -27,7 +28,8 @@ interface PdfRepository {
     suspend fun generate(
         images: List<ImageItem>,
         settings: PdfSettings,
-        dpi: Int,
+        maxDpi: Int,
+        jpegQuality: Int,
         forceOnePerPage: Boolean,
         output: PdfOutput,
         onProgress: (page: Int, total: Int) -> Unit = { _, _ -> }

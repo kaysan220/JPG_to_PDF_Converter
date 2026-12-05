@@ -1,7 +1,9 @@
 package com.kn.jpgtopdf.data.pdf
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -12,6 +14,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.kn.jpgtopdf.data.image.BitmapDecoder
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportResult
+import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
@@ -36,7 +39,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * Instrumented tests for [PdfGenerator] (spec 05 §3, task T3.5).
+ * Instrumented tests for [PdfGenerator] (spec 05 §3, tasks T3.5 and T3.6).
  *
  * The sample images live in `androidTest/assets/sample_images` (10 JPEG photos, five of them
  * >= 12 MP, plus 2 PNGs, one of them transparent). They are copied to the app cache and passed
@@ -183,7 +186,7 @@ class PdfGeneratorTest {
         )
         val out = File(workDir, "missing.pdf")
         val result = runBlocking {
-            generator.generate(allImages.take(2) + missing, PdfSettings(), 150, false, out) { _, _ -> }
+            generator.generate(allImages.take(2) + missing, PdfSettings(), 150, 85, false, out) { _, _ -> }
         }
 
         assertEquals(ExportResult.Failure(ExportError.IMAGE_UNREADABLE, "does_not_exist.jpg"), result)
@@ -195,11 +198,61 @@ class PdfGeneratorTest {
         val invalid = allImages.map { it.copy(isValid = false) }
         val out = File(workDir, "none.pdf")
         val result = runBlocking {
-            generator.generate(invalid, PdfSettings(), 150, false, out) { _, _ -> }
+            generator.generate(invalid, PdfSettings(), 150, 85, false, out) { _, _ -> }
         }
 
         assertEquals(ExportResult.Failure(ExportError.NO_VALID_IMAGES), result)
         assertFalse(out.exists())
+    }
+
+    // ---- JPEG writer (T3.6, spec 02 §7) ----
+
+    @Test
+    fun imagesAreStoredAsJpeg_dctDecode() {
+        val images = photos.take(3)
+        val out = File(workDir, "jpeg.pdf")
+        val result = runBlocking {
+            generator.generate(images, PdfSettings(), 150, 85, false, out) { _, _ -> }
+        }
+        assertTrue("$result", result is ExportResult.Success)
+
+        val text = String(out.readBytes(), Charsets.ISO_8859_1)
+        assertTrue(text.startsWith("%PDF-1.4"))
+        assertTrue(text.trimEnd().endsWith("%%EOF"))
+        assertEquals(images.size, Regex("/DCTDecode").findAll(text).count())
+        assertFalse("no lossless image data", text.contains("/FlateDecode"))
+        assertEquals(images.size, readPages(out).size)
+    }
+
+    @Test
+    fun transparentPng_becomesWhite_notBlack() {
+        // Fully transparent 200x100 PNG; CONTAIN on A4 portrait puts it across the page centre.
+        val transparent = createTestImage("transparent.png", 200, 100, Color.TRANSPARENT)
+        val settings = PdfSettings(orientation = Orientation.PORTRAIT)
+        val page = generateAndRender(listOf(transparent), settings, background = Color.BLACK)
+
+        val center = page.getPixel(page.width / 2, page.height / 2)
+        page.recycle()
+        assertTrue("transparent area must be white, was ${Integer.toHexString(center)}", isNearlyWhite(center))
+    }
+
+    @Test
+    fun cover_imageIsClippedToCell() {
+        // Wide 4:1 image, COVER in A4 portrait with 10 mm margins: it overflows the cell sideways.
+        val wide = createTestImage("wide_red.png", 400, 100, Color.RED)
+        val settings = PdfSettings(orientation = Orientation.PORTRAIT, fitMode = FitMode.COVER)
+        val page = generateAndRender(listOf(wide), settings, background = Color.WHITE)
+
+        val scale = page.width / A4_SHORT
+        val y = page.height / 2
+        val inMargin = page.getPixel((mmToPt(5f) * scale).roundToInt(), y)
+        val inCell = page.getPixel((mmToPt(12f) * scale).roundToInt(), y)
+        val center = page.getPixel(page.width / 2, y)
+        page.recycle()
+
+        assertTrue("margin must stay white, was ${Integer.toHexString(inMargin)}", isNearlyWhite(inMargin))
+        assertTrue("cell edge must be red, was ${Integer.toHexString(inCell)}", isNearlyRed(inCell))
+        assertTrue("centre must be red, was ${Integer.toHexString(center)}", isNearlyRed(center))
     }
 
     // ---- File size per quality (spec 02 §7) ----
@@ -210,10 +263,12 @@ class PdfGeneratorTest {
         assertEquals(10, images.size)
         val settings = PdfSettings() // A4, AUTO, 1 per page, NORMAL margins, CONTAIN
 
-        val sizes = QUALITIES.map { (name, dpi) ->
+        val sizes = QUALITIES.map { (name, dpi, jpegQuality) ->
             val out = File(workDir, "quality_$name.pdf")
             val start = SystemClock.elapsedRealtime()
-            val result = runBlocking { generator.generate(images, settings, dpi, false, out) { _, _ -> } }
+            val result = runBlocking {
+                generator.generate(images, settings, dpi, jpegQuality, false, out) { _, _ -> }
+            }
             val millis = SystemClock.elapsedRealtime() - start
 
             assertTrue("$name: $result", result is ExportResult.Success)
@@ -224,8 +279,8 @@ class PdfGeneratorTest {
             Log.i(
                 TAG,
                 String.format(
-                    Locale.US, "quality=%s dpi=%d pages=%d bytes=%d (%.2f MB) time=%d ms",
-                    name, dpi, result.pageCount, result.totalBytes, result.totalBytes / MB, millis
+                    Locale.US, "quality=%s dpi=%d q=%d pages=%d bytes=%d (%.2f MB) time=%d ms",
+                    name, dpi, jpegQuality, result.pageCount, result.totalBytes, result.totalBytes / MB, millis
                 )
             )
             out.delete()
@@ -241,16 +296,18 @@ class PdfGeneratorTest {
     @Test
     fun fileSizePerQuality_allSamplesIncludingPng_fourPerPage() {
         val settings = PdfSettings(layout = LayoutPreset.FOUR)
-        QUALITIES.forEach { (name, dpi) ->
+        QUALITIES.forEach { (name, dpi, jpegQuality) ->
             val out = File(workDir, "quality4_$name.pdf")
-            val result = runBlocking { generator.generate(allImages, settings, dpi, false, out) { _, _ -> } }
+            val result = runBlocking {
+                generator.generate(allImages, settings, dpi, jpegQuality, false, out) { _, _ -> }
+            }
             assertTrue("$name: $result", result is ExportResult.Success)
             result as ExportResult.Success
             Log.i(
                 TAG,
                 String.format(
-                    Locale.US, "4/page all=%d quality=%s dpi=%d pages=%d bytes=%d (%.2f MB)",
-                    allImages.size, name, dpi, result.pageCount, result.totalBytes, result.totalBytes / MB
+                    Locale.US, "4/page all=%d quality=%s dpi=%d q=%d pages=%d bytes=%d (%.2f MB)",
+                    allImages.size, name, dpi, jpegQuality, result.pageCount, result.totalBytes, result.totalBytes / MB
                 )
             )
             out.delete()
@@ -268,7 +325,7 @@ class PdfGeneratorTest {
         val out = File(workDir, "out.pdf")
         var lastProgress = 0 to 0
         val result = runBlocking {
-            generator.generate(images, settings, dpi, forceOnePerPage, out) { page, total ->
+            generator.generate(images, settings, dpi, PREVIEW_JPEG_QUALITY, forceOnePerPage, out) { page, total ->
                 lastProgress = page to total
             }
         }
@@ -291,6 +348,45 @@ class PdfGeneratorTest {
                 }
             }
         }
+
+    /** Generates a one-page PDF and renders it at 2 px/pt onto a bitmap pre-filled with [background]. */
+    private fun generateAndRender(images: List<ImageItem>, settings: PdfSettings, background: Int): Bitmap {
+        val out = File(workDir, "render.pdf")
+        val result = runBlocking {
+            generator.generate(images, settings, 150, 85, false, out) { _, _ -> }
+        }
+        assertTrue("generate failed: $result", result is ExportResult.Success)
+        val bitmap = ParcelFileDescriptor.open(out, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                assertEquals(1, renderer.pageCount)
+                renderer.openPage(0).use { page ->
+                    Bitmap.createBitmap(page.width * 2, page.height * 2, Bitmap.Config.ARGB_8888).also {
+                        it.eraseColor(background)
+                        page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    }
+                }
+            }
+        }
+        out.delete()
+        return bitmap
+    }
+
+    /** Writes a solid [color] PNG of [w] x [h] px and returns it as a valid [ImageItem]. */
+    private fun createTestImage(name: String, w: Int, h: Int, color: Int): ImageItem {
+        val file = File(workDir, name)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        return ImageItem(
+            id = name, uri = Uri.fromFile(file).toString(), displayName = name, dateTaken = null,
+            widthPx = w, heightPx = h, sizeBytes = file.length(), mimeType = "image/png",
+            exifRotation = 0, userRotation = 0, isValid = true, isTempFile = false
+        )
+    }
+
+    private fun isNearlyWhite(c: Int) = Color.red(c) > 240 && Color.green(c) > 240 && Color.blue(c) > 240
+
+    private fun isNearlyRed(c: Int) = Color.red(c) > 200 && Color.green(c) < 60 && Color.blue(c) < 60
 
     /** The generator rounds page sizes to whole points, so compare with the rounded value. */
     private fun assertPageSize(expectedW: Float, expectedH: Float, actual: PageSizePt, label: String? = null) {
@@ -332,12 +428,17 @@ class PdfGeneratorTest {
         const val TAG = "PdfGeneratorTest"
         const val ASSET_DIR = "sample_images"
         const val PREVIEW_DPI = 72
+        const val PREVIEW_JPEG_QUALITY = 80
         const val MB = 1024.0 * 1024.0
         val A4_SHORT = mmToPt(210f)
         val A4_LONG = mmToPt(297f)
 
-        /** Spec 02 §7. */
-        val QUALITIES = listOf("HIGH" to 300, "BALANCED" to 150, "SMALL" to 96)
+        /** Spec 02 §7: name, max DPI, JPEG quality. */
+        val QUALITIES = listOf(
+            Triple("HIGH", 300, 90),
+            Triple("BALANCED", 150, 85),
+            Triple("SMALL", 96, 75)
+        )
 
         fun ceilDiv(a: Int, b: Int) = ceil(a / b.toDouble()).toInt()
     }

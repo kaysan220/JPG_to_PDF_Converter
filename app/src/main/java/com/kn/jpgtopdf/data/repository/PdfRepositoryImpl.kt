@@ -21,7 +21,8 @@ class PdfRepositoryImpl(
     override suspend fun generate(
         images: List<ImageItem>,
         settings: PdfSettings,
-        dpi: Int,
+        maxDpi: Int,
+        jpegQuality: Int,
         forceOnePerPage: Boolean,
         output: PdfOutput,
         onProgress: (page: Int, total: Int) -> Unit
@@ -31,6 +32,6 @@ class PdfRepositoryImpl(
             PdfOutput.Preview -> tempFileManager.previewFile()
         } ?: return@withContext ExportResult.Failure(ExportError.WRITE_FAILED, "Cannot create output file")
 
-        pdfGenerator.generate(images, settings, dpi, forceOnePerPage, outFile, onProgress)
+        pdfGenerator.generate(images, settings, maxDpi, jpegQuality, forceOnePerPage, outFile, onProgress)
     }
 }

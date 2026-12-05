@@ -74,3 +74,22 @@ Langkah:
 4. Jika hasilnya tidak wajar (mis. SMALL masih terlalu besar), usulkan DPI baru di `PROGRESS.md` bagian Usulan — **jangan** langsung mengubah spesifikasi.
 
 **Selesai jika:** build sukses; `connectedDebugAndroidTest` lulus (atau dicatat jika perangkat tidak tersedia); ukuran file tercatat.
+
+---
+
+## T3.6 — Penulis PDF JPEG
+*Ditambahkan 2026-12-05 setelah T3.5 (D26: menggantikan `PdfDocument`).*
+
+**Baca:** `DECISIONS.md` D26, `spec/02-pdf-spec.md` §1, §6, §7, `spec/03-android-integration.md` §4, `spec/05-testing.md` §3
+**File:** `data/pdf/JpegPdfWriter.kt` (baru), `data/pdf/PdfGenerator.kt`, `domain/repository/PdfRepository.kt`, `data/repository/PdfRepositoryImpl.kt`, `androidTest/.../PdfGeneratorTest.kt`
+
+Langkah:
+1. `JpegPdfWriter`: penulis PDF minimal yang menulis langsung ke `OutputStream` (streaming): header, objek Catalog, Pages, Page (`MediaBox` dalam pt), content stream, Image XObject (`/Filter /DCTDecode`, `/ColorSpace /DeviceRGB`, `/BitsPerComponent 8`), tabel `xref` dengan offset byte yang tepat, dan `trailer`. Tanpa dependency baru.
+2. `PdfGenerator` memakai `JpegPdfWriter`, bukan `PdfDocument`. Per gambar: `BitmapDecoder.decode` → komposit ke latar putih jika ada alpha → `compress(JPEG, jpegQuality)` → tulis XObject → `recycle()`. Satu bitmap & satu buffer JPEG dalam satu waktu.
+3. Content stream: balik koordinat (origin PDF di kiri bawah); clip persegi sel (`re W n`) di dalam `q … Q` agar COVER tidak keluar sel.
+4. Parameter `dpi` diganti `maxDpi` + `jpegQuality` di `PdfGenerator` dan `PdfRepository`.
+5. Aturan error, batal, dan penghapusan file setengah jadi tetap seperti T3.4.
+6. `PdfGeneratorTest`: semua test T3.5 tetap lulus; tambah uji PNG transparan → piksel putih, COVER tidak keluar sel, isi file memuat `/DCTDecode`; ukur ulang HIGH/BALANCED/SMALL dan catat di `PROGRESS.md` berdampingan dengan angka T3.5.
+7. Jika ukuran/kualitas tidak wajar, usulkan nilai DPI/kualitas JPEG baru di `PROGRESS.md` bagian Usulan — **jangan** langsung mengubah spesifikasi.
+
+**Selesai jika:** `assembleDebug` & `testDebugUnitTest` sukses; `connectedDebugAndroidTest` lulus (atau dicatat jika perangkat tidak tersedia); PDF bisa dibuka `PdfRenderer`; ukuran file baru tercatat.

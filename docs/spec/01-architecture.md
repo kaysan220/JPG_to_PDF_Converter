@@ -13,7 +13,7 @@ Fragment / Adapter (XML)
                               ▲
                               │ implementasi
                      Repository Impl (data) ──► Data Source
-                     (PdfDocument, PdfRenderer, ContentResolver,
+                     (JpegPdfWriter, PdfRenderer, ContentResolver,
                       DataStore, SAF, ZIP)
 ```
 
@@ -33,7 +33,7 @@ Fragment / Adapter (XML)
 - URI disimpan sebagai `String`.
 
 **Data (`data/`)**
-- Implementasi repository & sumber data. Satu-satunya lapisan yang menyentuh `ContentResolver`, `PdfDocument`, `PdfRenderer`, DataStore, dan file.
+- Implementasi repository & sumber data. Satu-satunya lapisan yang menyentuh `ContentResolver`, penulis PDF (`JpegPdfWriter`), `PdfRenderer`, DataStore, dan file.
 - Memakai `applicationContext`.
 
 **Aturan dependensi**
@@ -157,7 +157,10 @@ data class PageLayout(val widthPt: Float, val heightPt: Float, val images: List<
 
 // domain/model/ExportOptions.kt
 enum class ExportMode { SINGLE_PDF, SEPARATE_TO_FOLDER, SEPARATE_TO_ZIP }
-enum class Quality(val maxDpi: Int) { HIGH(300), BALANCED(150), SMALL(96) }
+// Kualitas = DPI maksimum + kualitas JPEG (spec 02 §7, D26)
+enum class Quality(val maxDpi: Int, val jpegQuality: Int) {
+    HIGH(300, 90), BALANCED(150, 85), SMALL(96, 75)
+}
 data class ExportOptions(
     val mode: ExportMode = ExportMode.SINGLE_PDF,
     val quality: Quality = Quality.BALANCED,
