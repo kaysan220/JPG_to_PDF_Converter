@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T5.1
+**Task berikutnya:** T5.2
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -12,7 +12,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M2 — Kelola Gambar | ✅ |
 | M3 — Engine PDF | ✅ |
 | M4 — Pengaturan & Pratinjau | ✅ |
-| M5 — Ekspor | ⬜ |
+| M5 — Ekspor | 🔄 |
 | M6 — Penyempurnaan UI | ⬜ |
 | M7 — Pengujian Akhir | ⬜ |
 
@@ -44,7 +44,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T4.2 | Aturan opsi nonaktif & validasi | ✅ |
 | T4.3 | Pratinjau PdfRenderer | ✅ |
 | T4.4 | Simpan pengaturan (DataStore) | ✅ |
-| T5.1 | ExportOptions & GenerateFileNameUseCase | ⬜ |
+| T5.1 | ExportOptions & GenerateFileNameUseCase | ✅ |
 | T5.2 | Layar Ekspor: buat PDF, progres, batal | ⬜ |
 | T5.3 | Simpan satu PDF / ZIP | ⬜ |
 | T5.4 | Simpan ke folder | ⬜ |
@@ -59,6 +59,17 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T5.1 — ExportOptions & GenerateFileNameUseCase — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 239 test, 0 gagal (+25: `GenerateFileNameUseCaseTest`). Kasus: format waktu tetap & 24 jam; karakter terlarang & kontrol dihapus; trim; nama kosong / hanya karakter terlarang / hanya `.pdf` → nama otomatis; `.pdf`/`.PDF` tidak digandakan; `.pdf` di tengah dipertahankan; potong 100 (tanpa spasi sisa); 100 pas dipertahankan; unicode; SINGLE_PDF; SEPARATE `_001`…; 999 → 3 digit, 1000 → `_0001`; count 0; nama unik; `.zip`.
+- File diubah: `domain/model/ExportOptions.kt` (tambah `data class ExportOptions(mode, quality, baseName)`)
+- File baru: `domain/usecase/GenerateFileNameUseCase.kt`, `test/.../domain/usecase/GenerateFileNameUseCaseTest.kt`
+- Catatan:
+  - **API:** `defaultBaseName(time: LocalDateTime)`, `sanitize(input, time)`, `fileNames(base, mode, count)`, plus `zipFileName(base)`. Tanpa import Android; waktu disuntikkan (`java.time` murni).
+  - `sanitize` menerima `time` karena spesifikasi meminta nama kosong kembali ke nama otomatis; hasilnya tidak pernah kosong. Urutan: hapus karakter terlarang/kontrol → trim → buang `.pdf` di akhir → potong 100 → trim.
+  - `fileNames` untuk SEPARATE_TO_ZIP mengembalikan nama PDF di dalam arsip; nama arsip dari `zipFileName` (tambahan kecil agar T5.2/T5.3 tidak menebak ekstensi). `ExportOptions.baseName` tanpa ekstensi.
+  - Uji manual: tidak ada (logika murni, belum ada UI yang memakai).
 
 ### T4.4 — Simpan pengaturan (DataStore) — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
