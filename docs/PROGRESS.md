@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T3.5
+**Task berikutnya:** T4.1
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -10,7 +10,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M0 — Inisialisasi | ✅ |
 | M1 — Beranda & Impor | ✅ |
 | M2 — Kelola Gambar | ✅ |
-| M3 — Engine PDF | 🔄 |
+| M3 — Engine PDF | ✅ |
 | M4 — Pengaturan & Pratinjau | ⬜ |
 | M5 — Ekspor | ⬜ |
 | M6 — Penyempurnaan UI | ⬜ |
@@ -38,7 +38,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T3.2 | CalculatePageLayoutUseCase + unit test | ✅ |
 | T3.3 | BitmapDecoder | ✅ |
 | T3.4 | PdfGenerator & PdfRepository | ✅ |
-| T3.5 | Uji ukuran file per kualitas | ⬜ |
+| T3.5 | Uji ukuran file per kualitas | ✅ |
 | T4.1 | Layar Pengaturan (UI & state) | ⬜ |
 | T4.2 | Aturan opsi nonaktif & validasi | ⬜ |
 | T4.3 | Pratinjau PdfRenderer | ⬜ |
@@ -58,6 +58,28 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T3.5 — Uji engine & ukuran file per kualitas — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `connectedDebugAndroidTest` ✅ BUILD SUCCESSFUL di emulator `Medium_Phone_API_37.0` (API 37); 13 test, 0 gagal (`PdfGeneratorTest` baru 12 + `ExampleInstrumentedTest`). Unit test tidak berubah.
+- File baru: `androidTest/.../data/pdf/PdfGeneratorTest.kt`, `androidTest/assets/sample_images/` (12 gambar, ±21 MB)
+- File diubah: -
+- Gambar contoh (sintetis, dibuat dengan Python/Pillow di luar repo karena tidak ada foto contoh): 10 JPEG q90 "mirip foto" (gradien acak + tekstur + noise σ5, label nama & bingkai) — 4000×3000, 3000×4000, 4032×3024, 3024×4032 (12 MP), 4624×3472 (16 MP), 2448×3264, 1920×1080, 1080×1920, 2000×2000, 800×600 — plus PNG screenshot 1080×2400 dan PNG transparan 1600×1200. Disalin ke cache app dan dipakai sebagai URI `file://`.
+- Yang diuji (ukuran halaman dibaca dengan `PdfRenderer`, toleransi ±1 pt dari nilai yang dibulatkan): 1/hal A4 potret; 2/hal (ceil n/2); 4/hal lanskap (ceil n/4); AUTO 1/hal mengikuti orientasi gambar; `forceOnePerPage` mengalahkan 4/hal; Letter lanskap; Sesuai Gambar (rasio gambar, sisi terpanjang 297 mm + margin, layout/orientasi diabaikan); Sesuai Gambar dengan rotasi 90° memakai dimensi tertukar; progres terakhir = (n, n); file hilang → `Failure(IMAGE_UNREADABLE, nama)` dan tidak ada PDF tersisa; semua gambar tidak valid → `NO_VALID_IMAGES`.
+- **Ukuran file per kualitas** (10 JPEG, pengaturan default: A4, AUTO, 1/hal, margin NORMAL, Pas; total sumber 20,19 MB; waktu di emulator):
+
+  | Kualitas | DPI | Ukuran PDF | Waktu |
+  |---|---|---|---|
+  | HIGH | 300 | 128,08 MB (134.299.310 B) | 20,1 s |
+  | BALANCED | 150 | 39,36 MB (41.266.738 B) | 5,1 s |
+  | SMALL | 96 | 17,03 MB (17.862.000 B) | 2,6 s |
+
+  Tambahan, 12 gambar (termasuk 2 PNG), 4/hal, 3 halaman: HIGH 30,15 MB · BALANCED 8,46 MB · SMALL 3,52 MB.
+- Catatan:
+  - Hasil **tidak wajar**: SMALL ≈ ukuran semua JPEG sumber, HIGH 6× lebih besar. Ukuran per halaman ≈ 75% dari ukuran RGB mentah bitmap (mis. SMALL ±0,75 MP/halaman → ±1,7 MB), jadi `PdfDocument` tampaknya menyimpan bitmap tanpa kompresi lossy (Flate, bukan JPEG). Ini kesimpulan dari angka, belum dicek di isi file PDF. Usulan dicatat di bawah; spesifikasi & DPI **tidak** diubah.
+  - Gambar uji punya noise per piksel (seperti noise sensor foto asli), kasus terburuk untuk kompresi lossless. Foto asli kemungkinan sedikit lebih kecil; screenshot/PNG datar jauh lebih kecil. Sebaiknya diukur ulang dengan foto kamera asli di T7.2.
+  - Rasio HIGH/SMALL 7,5× (teoretis (300/96)² ≈ 9,8×) karena gambar kecil tidak diperbesar.
+  - Asset ±21 MB hanya masuk APK test, bukan APK aplikasi.
 
 ### T3.4 — PdfGenerator & PdfRepository — ✅ 2026-12-04
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
@@ -428,4 +450,8 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
-- (kosong)
+- **Ukuran PDF (dari T3.5):** dengan `PdfDocument` saat ini, 10 foto 8–16 MP menjadi 128/39/17 MB untuk HIGH/BALANCED/SMALL, karena bitmap disimpan lossless. Menurunkan DPI saja tidak cukup (ukuran ~ sebanding DPI²: SMALL 72 DPI ≈ 9,6 MB, 50 DPI ≈ 4,6 MB, tetapi kualitas cetak buruk). Pilihan:
+  1. Ubah DPI (mis. HIGH 200, BALANCED 120, SMALL 72) → kira-kira 57/25/10 MB. Murah, tetapi tetap besar.
+  2. Ganti engine penulisan PDF dengan penulis PDF minimal buatan sendiri yang menyematkan gambar sebagai JPEG (`DCTDecode`, `Bitmap.compress(JPEG, q)` per gambar) — tanpa dependency baru; kualitas = DPI + kualitas JPEG. Perkiraan ukuran jauh lebih kecil (mendekati ukuran JPEG sumber atau di bawahnya). Perubahan besar pada spec 02 §7 / 03 §4 dan `PdfGenerator`; pratinjau `PdfRenderer` tetap bisa dipakai.
+  3. Library PDF pihak ketiga — perlu persetujuan dependency (aturan 7).
+  Perlu keputusan pengguna sebelum M5 (ekspor).
