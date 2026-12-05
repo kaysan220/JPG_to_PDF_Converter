@@ -133,4 +133,9 @@
     <string name="export_error_memory">Memori tidak cukup untuk membuat PDF. Coba kualitas Kecil.</string>
     <string name="export_error_write">Gagal menulis file. Periksa ruang penyimpanan lalu coba lagi.</string>
     <string name="export_error_generic">PDF gagal dibuat. Coba lagi.</string>
+    <string name="action_save">Simpan</string>
+    <string name="export_saving">Menyimpan…</string>
+    <string name="export_saved">File berhasil disimpan.</string>
+    <string name="export_save_failed">Gagal menyimpan file. Pilih lokasi lain lalu coba lagi.</string>
+    <string name="export_save_no_picker">Tidak ada aplikasi untuk memilih lokasi penyimpanan.</string>
 </resources>

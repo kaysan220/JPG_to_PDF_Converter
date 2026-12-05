@@ -12,6 +12,7 @@ import com.kn.jpgtopdf.data.repository.ExportRepositoryImpl
 import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
 import com.kn.jpgtopdf.data.repository.PdfRepositoryImpl
 import com.kn.jpgtopdf.data.repository.SettingsRepositoryImpl
+import com.kn.jpgtopdf.data.storage.DocumentSaver
 import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.data.storage.ZipWriter
 import com.kn.jpgtopdf.domain.repository.ExportRepository
@@ -65,6 +66,7 @@ class AppContainer(context: Context) {
         ExportRepositoryImpl(
             tempFileManager = tempFileManager,
             zipWriter = ZipWriter(),
+            documentSaver = DocumentSaver(appContext.contentResolver),
             dispatchers = dispatchers
         )
     }

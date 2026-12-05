@@ -11,6 +11,7 @@ import com.kn.jpgtopdf.JpgToPdfApp
 import com.kn.jpgtopdf.domain.usecase.GeneratePdfUseCase
 import com.kn.jpgtopdf.domain.usecase.GeneratePreviewUseCase
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import com.kn.jpgtopdf.domain.usecase.SaveExportUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
 import com.kn.jpgtopdf.ui.export.ExportViewModel
 import com.kn.jpgtopdf.ui.settings.SettingsViewModel
@@ -49,6 +50,7 @@ object ViewModelFactory : ViewModelProvider.Factory {
             ExportViewModel(
                 session = checkNotNull(this[SESSION_KEY]) { "ExportViewModel needs SESSION_KEY" },
                 generatePdf = GeneratePdfUseCase(appContainer().pdfRepository, appContainer().exportRepository),
+                saveExport = SaveExportUseCase(appContainer().exportRepository),
                 savedStateHandle = createSavedStateHandle()
             )
         }

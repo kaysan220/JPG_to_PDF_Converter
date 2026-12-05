@@ -1,8 +1,11 @@
 package com.kn.jpgtopdf.ui.export
 
+import android.content.ActivityNotFoundException
 import android.os.Bundle
 import android.text.format.Formatter
 import android.view.View
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
@@ -15,12 +18,14 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.navigation.navGraphViewModels
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentExportBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.Quality
+import com.kn.jpgtopdf.domain.usecase.SaveExportUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.launch
 
@@ -45,6 +50,15 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private var isRendering = false
 
+    // CreateDocument fixes the MIME type at registration, so there is one launcher per type.
+    private val createPdfDocument = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(SaveExportUseCase.MIME_PDF)
+    ) { uri -> viewModel.onSaveTargetChosen(uri?.toString()) }
+
+    private val createZipDocument = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(SaveExportUseCase.MIME_ZIP)
+    ) { uri -> viewModel.onSaveTargetChosen(uri?.toString()) }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentExportBinding.bind(view)
@@ -60,12 +74,36 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         binding.editName.doAfterTextChanged { if (!isRendering) viewModel.onNameChanged(it?.toString().orEmpty()) }
         binding.buttonGenerate.setOnClickListener { viewModel.onGenerateClicked() }
         binding.buttonCancel.setOnClickListener { viewModel.onCancelClicked() }
+        binding.buttonSave.setOnClickListener { viewModel.onSaveClicked() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.state.collect(::render)
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.events.collect(::handleEvent) }
             }
         }
+    }
+
+    private fun handleEvent(event: ExportEvent) {
+        when (event) {
+            is ExportEvent.CreateDocument -> {
+                val launcher =
+                    if (event.mimeType == SaveExportUseCase.MIME_ZIP) createZipDocument else createPdfDocument
+                try {
+                    launcher.launch(event.fileName)
+                } catch (_: ActivityNotFoundException) {
+                    showMessage(R.string.export_save_no_picker)
+                }
+            }
+            ExportEvent.Saved -> showMessage(R.string.export_saved)
+            ExportEvent.SaveFailed -> showMessage(R.string.export_save_failed)
+        }
+    }
+
+    private fun showMessage(@StringRes message: Int) {
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG)
+            .setAnchorView(binding.buttonGenerate.takeIf { it.isVisible })
+            .show()
     }
 
     private fun render(state: ExportUiState) {
@@ -89,8 +127,13 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             binding.radioGroupMode.children.forEach { it.isEnabled = enabled }
             binding.toggleQuality.children.forEach { it.isEnabled = enabled }
             binding.inputLayoutName.isEnabled = enabled
+            binding.buttonGenerate.isEnabled = enabled
 
             renderPhase(state.phase)
+
+            binding.buttonSave.isVisible = state.canSave
+            binding.buttonSave.isEnabled = !state.isSaving
+            binding.buttonSave.setText(if (state.isSaving) R.string.export_saving else R.string.action_save)
         } finally {
             isRendering = false
         }

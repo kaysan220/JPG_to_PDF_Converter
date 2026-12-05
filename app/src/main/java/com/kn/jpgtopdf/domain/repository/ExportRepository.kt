@@ -24,4 +24,14 @@ interface ExportRepository {
      *   (the partial archive is deleted first).
      */
     suspend fun zip(zipFileName: String, entryFileNames: List<String>): ExportResult
+
+    /**
+     * Copies `cache/export/<fileName>` into the document [targetUri] (a `content://` URI from the
+     * system file picker, as a string), replacing its contents.
+     *
+     * @return true when every byte was written. On failure the target document is deleted if the
+     *   provider allows it, so no empty or partial file is left behind. Cancellation is propagated
+     *   as a `CancellationException` (after the same cleanup).
+     */
+    suspend fun copyToDocument(fileName: String, targetUri: String): Boolean
 }

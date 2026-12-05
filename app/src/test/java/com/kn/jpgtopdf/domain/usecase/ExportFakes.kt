@@ -33,6 +33,19 @@ class FakeExportRepository : ExportRepository {
         return ExportResult.Success(listOf("/cache/export/$zipFileName"), 0, ZIP_BYTES)
     }
 
+    /** (fileName, targetUri) of every copy request. */
+    val copyCalls = mutableListOf<Pair<String, String>>()
+    var failCopy = false
+
+    /** Virtual time a copy takes. */
+    var copyMillis = 0L
+
+    override suspend fun copyToDocument(fileName: String, targetUri: String): Boolean {
+        copyCalls += fileName to targetUri
+        if (copyMillis > 0) delay(copyMillis)
+        return !failCopy && fileName in files
+    }
+
     companion object {
         const val ZIP_BYTES = 500L
     }

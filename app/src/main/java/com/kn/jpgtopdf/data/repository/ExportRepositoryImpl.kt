@@ -1,6 +1,8 @@
 package com.kn.jpgtopdf.data.repository
 
+import androidx.core.net.toUri
 import com.kn.jpgtopdf.core.DispatcherProvider
+import com.kn.jpgtopdf.data.storage.DocumentSaver
 import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.data.storage.ZipWriter
 import com.kn.jpgtopdf.domain.model.ExportError
@@ -14,6 +16,7 @@ import java.io.IOException
 class ExportRepositoryImpl(
     private val tempFileManager: TempFileManager,
     private val zipWriter: ZipWriter,
+    private val documentSaver: DocumentSaver,
     private val dispatchers: DispatcherProvider
 ) : ExportRepository {
 
@@ -39,6 +42,31 @@ class ExportRepositoryImpl(
             } finally {
                 // Also runs on cancellation.
                 if (!completed) deleteQuietly(target)
+            }
+        }
+
+    override suspend fun copyToDocument(fileName: String, targetUri: String): Boolean =
+        withContext(dispatchers.io) {
+            val target = targetUri.toUri()
+            var completed = false
+            try {
+                val source = tempFileManager.exportFile(fileName)?.takeIf { it.isFile }
+                if (source != null) {
+                    documentSaver.copy(source, target) { ensureActive() }
+                    completed = true
+                }
+                completed
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                // Permission for the document was revoked.
+                false
+            } catch (_: IllegalArgumentException) {
+                // Not a URI this resolver understands.
+                false
+            } finally {
+                // Also runs on cancellation: do not leave an empty or truncated document.
+                if (!completed) documentSaver.deleteQuietly(target)
             }
         }
 

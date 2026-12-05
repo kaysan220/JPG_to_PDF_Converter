@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T5.3
+**Task berikutnya:** T5.4
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -46,7 +46,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T4.4 | Simpan pengaturan (DataStore) | ✅ |
 | T5.1 | ExportOptions & GenerateFileNameUseCase | ✅ |
 | T5.2 | Layar Ekspor: buat PDF, progres, batal | ✅ |
-| T5.3 | Simpan satu PDF / ZIP | ⬜ |
+| T5.3 | Simpan satu PDF / ZIP | ✅ |
 | T5.4 | Simpan ke folder | ⬜ |
 | T5.5 | Bagikan | ⬜ |
 | T5.6 | Mulai Baru & bersihkan cache | ⬜ |
@@ -59,6 +59,24 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T5.3 — Simpan satu PDF / ZIP — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 290 test, 0 gagal (+14). `SaveExportUseCaseTest` (6): dokumen SINGLE_PDF → `application/pdf`, ZIP → `application/zip`, nama = nama file cache (pemisah `/` dan `\`), FOLDER / 0 file / >1 file / nama kosong → null, salin diteruskan ke repository, gagal dilaporkan. `ExportViewModelTest` (+8): Simpan tidak tersedia sebelum hasil & di mode FOLDER; event `CreateDocument` dengan nama & MIME (PDF/ZIP); URI dipilih → salin + `Saved`, hasil tetap ada; gagal → `SaveFailed`; picker ditutup (null) → tidak apa-apa; selama menyimpan opsi, Buat PDF, dan simpan kedua diabaikan; URI datang setelah hasil dibuang → diabaikan.
+- Uji manual (emulator API 37, 1 gambar valid + 1 tidak valid): **Satu PDF** → kartu hasil menampilkan tombol **Simpan** → picker sistem terbuka di Downloads dengan nama `JPG to PDF-20261205-140428.pdf` → SAVE → Snackbar "File berhasil disimpan." ✅. File di `Download/` 7.803 B, md5 sama dengan file cache, header `%PDF-1.4`; dibuka dari aplikasi Files → tampil di PDF viewer ✅. **ZIP** → picker hanya mengaktifkan file ZIP, nama `….zip` → tersimpan 3.720 B, md5 sama dengan cache, `unzip -l` berisi `…_001.pdf` ✅; terlihat di aplikasi Files ✅. `logcat -b crash` tanpa entri aplikasi ✅.
+- **Belum diuji manual:** jalur gagal simpan (penyedia menolak / izin dicabut) dan rotasi saat menyalin (file uji kecil, selesai seketika); dicakup unit test (`save_failureIsReported`, `save_whileSaving_*`). Penyedia cloud (Drive) tidak ada di emulator.
+- File baru: `data/storage/DocumentSaver.kt`, `domain/usecase/SaveExportUseCase.kt`
+- File diubah: `domain/repository/ExportRepository.kt` (`copyToDocument`), `data/repository/ExportRepositoryImpl.kt`, `di/AppContainer.kt`, `ui/export/ExportViewModel.kt`, `ui/export/ExportFragment.kt`
+- File baru/diubah di luar daftar "File" (alasan teknis):
+  - `res/layout/fragment_export.xml`, `res/values/strings.xml`, `res/drawable/ic_save.xml` (baru): tombol **Simpan** di kartu hasil (spec 04 §3) beserta teks "Simpan", "Menyimpan…", pesan berhasil/gagal, dan pesan jika tidak ada picker.
+  - `di/ViewModelFactory.kt`: menyuntikkan `SaveExportUseCase` ke `ExportViewModel`.
+  - Test: `ExportFakes.kt` (`copyToDocument` di fake), `SaveExportUseCaseTest.kt` (baru), `ExportViewModelTest.kt`.
+- Catatan:
+  - **Alur:** Simpan → ViewModel mengirim event satu kali `CreateDocument(nama, MIME)` (Channel) → Fragment memanggil launcher `CreateDocument` yang sesuai (dua launcher karena MIME tetap saat registrasi) → URI hasil ke `onSaveTargetChosen` → `SaveExportUseCase` → `ExportRepository.copyToDocument` → `DocumentSaver.copy` (buffer 64 KB, `Dispatchers.IO`, `ensureActive()` per chunk).
+  - **Gagal/batal saat menyalin:** dokumen tujuan dihapus (`DocumentsContract.deleteDocument`, best effort) agar tidak tertinggal file kosong/terpotong. Mode buka `"w"` (bukan `"wt"`) karena beberapa penyedia cloud tidak mendukung truncate; dokumen baru dari picker memang kosong.
+  - **State:** `ExportUiState.isSaving` menonaktifkan opsi & Buat PDF dan mengubah teks tombol jadi "Menyimpan…"; `canSave` hanya true untuk hasil SINGLE_PDF/ZIP. Mode FOLDER belum punya tombol Simpan (T5.4).
+  - Hasil tetap ada setelah disimpan, jadi bisa disimpan lagi/dibagikan.
+  - Jika proses mati saat picker terbuka, hasil di ViewModel hilang dan URI yang kembali diabaikan (pemulihan → T6.2).
 
 ### T5.2 — Layar Ekspor: buat PDF, progres, batal — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

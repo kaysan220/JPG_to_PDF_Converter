@@ -11,12 +11,16 @@ import com.kn.jpgtopdf.domain.model.Quality
 import com.kn.jpgtopdf.domain.model.SettingsValidator
 import com.kn.jpgtopdf.domain.usecase.GenerateFileNameUseCase
 import com.kn.jpgtopdf.domain.usecase.GeneratePdfUseCase
+import com.kn.jpgtopdf.domain.usecase.SaveExportUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -50,12 +54,26 @@ data class ExportUiState(
     val quality: Quality,
     /** Text of the file name field (without extension). */
     val name: String,
-    val phase: ExportPhase
+    val phase: ExportPhase,
+    /** True while the result is being copied to the chosen document. */
+    val isSaving: Boolean = false,
+    /** **Simpan** is shown: the result can be saved as one document (SINGLE_PDF or ZIP). */
+    val canSave: Boolean = false
 ) {
     val isGenerating: Boolean get() = phase is ExportPhase.Generating
 
-    /** Mode, quality and name can change unless a PDF is being created. */
-    val optionsEnabled: Boolean get() = !isGenerating
+    /** Mode, quality and name can change unless files are being created or saved. */
+    val optionsEnabled: Boolean get() = !isGenerating && !isSaving
+}
+
+/** One-time messages for the screen. */
+sealed interface ExportEvent {
+    /** Open the system "create document" picker for [fileName] of type [mimeType]. */
+    data class CreateDocument(val fileName: String, val mimeType: String) : ExportEvent
+
+    data object Saved : ExportEvent
+
+    data object SaveFailed : ExportEvent
 }
 
 /**
@@ -70,6 +88,7 @@ data class ExportUiState(
 class ExportViewModel(
     private val session: SessionViewModel,
     private val generatePdf: GeneratePdfUseCase,
+    private val saveExport: SaveExportUseCase,
     private val savedStateHandle: SavedStateHandle,
     private val fileNames: GenerateFileNameUseCase = GenerateFileNameUseCase(),
     private val now: () -> LocalDateTime = { LocalDateTime.now() }
@@ -81,30 +100,49 @@ class ExportViewModel(
 
     private val name = MutableStateFlow(savedStateHandle.get<String>(KEY_NAME) ?: autoName)
     private val phase = MutableStateFlow<ExportPhase>(ExportPhase.Idle)
+    private val saving = MutableStateFlow(false)
     private var job: Job? = null
 
+    private val _events = Channel<ExportEvent>(Channel.BUFFERED)
+    val events: Flow<ExportEvent> = _events.receiveAsFlow()
+
     val state: StateFlow<ExportUiState> = combine(
-        session.exportMode, session.quality, name, phase, ::ExportUiState
+        session.exportMode, session.quality, name, phase, saving, ::buildState
     ).stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
-        ExportUiState(session.exportMode.value, session.quality.value, name.value, phase.value)
+        buildState(session.exportMode.value, session.quality.value, name.value, phase.value, saving.value)
+    )
+
+    private fun buildState(
+        mode: ExportMode,
+        quality: Quality,
+        name: String,
+        phase: ExportPhase,
+        isSaving: Boolean
+    ) = ExportUiState(
+        mode = mode,
+        quality = quality,
+        name = name,
+        phase = phase,
+        isSaving = isSaving,
+        canSave = phase is ExportPhase.Done && saveExport.documentFor(mode, phase.filePaths) != null
     )
 
     fun onModeSelected(mode: ExportMode) {
-        if (state.value.isGenerating || mode == session.exportMode.value) return
+        if (!state.value.optionsEnabled || mode == session.exportMode.value) return
         discardResult()
         session.updateExportMode(mode)
     }
 
     fun onQualitySelected(quality: Quality) {
-        if (state.value.isGenerating || quality == session.quality.value) return
+        if (!state.value.optionsEnabled || quality == session.quality.value) return
         discardResult()
         session.updateQuality(quality)
     }
 
     fun onNameChanged(text: String) {
-        if (state.value.isGenerating || text == name.value) return
+        if (!state.value.optionsEnabled || text == name.value) return
         discardResult()
         name.value = text
         savedStateHandle[KEY_NAME] = text
@@ -112,7 +150,7 @@ class ExportViewModel(
 
     /** **Buat PDF**: creates the files for the current session. Ignored while already running. */
     fun onGenerateClicked() {
-        if (state.value.isGenerating) return
+        if (state.value.isGenerating || state.value.isSaving) return
         val settings = session.settings.value
         if (SettingsValidator.validate(settings).isNotEmpty()) {
             phase.value = ExportPhase.Failed(ExportError.UNKNOWN, "Invalid settings")
@@ -143,6 +181,37 @@ class ExportViewModel(
     /** **Batal**: stops creating the files; the phase becomes [ExportPhase.Cancelled]. */
     fun onCancelClicked() {
         if (state.value.isGenerating) job?.cancel()
+    }
+
+    /** **Simpan**: asks the screen to open the picker with the suggested name and type. */
+    fun onSaveClicked() {
+        val document = currentDocument() ?: return
+        if (state.value.isSaving) return
+        _events.trySend(ExportEvent.CreateDocument(document.fileName, document.mimeType))
+    }
+
+    /**
+     * The picker returned [uri] (null if the user backed out). Copies the result there and reports
+     * [ExportEvent.Saved] or [ExportEvent.SaveFailed]. Ignored if the result is gone meanwhile.
+     */
+    fun onSaveTargetChosen(uri: String?) {
+        if (uri == null || state.value.isSaving) return
+        val document = currentDocument() ?: return
+        saving.value = true
+        viewModelScope.launch {
+            try {
+                val saved = saveExport(document, uri)
+                _events.trySend(if (saved) ExportEvent.Saved else ExportEvent.SaveFailed)
+            } finally {
+                saving.value = false
+            }
+        }
+    }
+
+    /** The document for the current result, or null if there is nothing to save as one file. */
+    private fun currentDocument(): SaveExportUseCase.Document? {
+        val done = phase.value as? ExportPhase.Done ?: return null
+        return saveExport.documentFor(session.exportMode.value, done.filePaths)
     }
 
     /** Drops a finished, failed or cancelled result after an option changed. */

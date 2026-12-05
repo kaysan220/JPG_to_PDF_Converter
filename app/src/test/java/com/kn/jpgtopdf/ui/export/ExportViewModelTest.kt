@@ -11,9 +11,13 @@ import com.kn.jpgtopdf.domain.usecase.FakeExportPdfRepository
 import com.kn.jpgtopdf.domain.usecase.FakeExportRepository
 import com.kn.jpgtopdf.domain.usecase.GeneratePdfUseCase
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import com.kn.jpgtopdf.domain.usecase.SaveExportUseCase
 import com.kn.jpgtopdf.ui.FakeSettingsRepository
 import com.kn.jpgtopdf.ui.SessionViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -69,10 +73,19 @@ class ExportViewModelTest {
     }
 
     private fun newViewModel() =
-        ExportViewModel(session, GeneratePdfUseCase(pdf, disk), handle, now = { clock })
+        ExportViewModel(session, GeneratePdfUseCase(pdf, disk), SaveExportUseCase(disk), handle, now = { clock })
+
+    private val collectors = mutableListOf<Job>()
+
+    private fun collectEvents(): List<ExportEvent> {
+        val events = mutableListOf<ExportEvent>()
+        collectors += CoroutineScope(Dispatchers.Main).launch { vm.events.collect { events += it } }
+        return events
+    }
 
     @After
     fun tearDown() {
+        collectors.forEach { it.cancel() }
         Dispatchers.resetMain()
     }
 
@@ -316,5 +329,110 @@ class ExportViewModelTest {
         vm.onNameChanged(state.name)
         assertTrue(phase is ExportPhase.Done)
         assertEquals(1, disk.files.size)
+    }
+
+    // --- save ---
+
+    @Test
+    fun save_notAvailableBeforeAResultOrInFolderMode() {
+        val events = collectEvents()
+        assertFalse(state.canSave)
+        vm.onSaveClicked()
+        vm.onSaveTargetChosen("content://docs/1")
+        assertTrue(events.isEmpty())
+        assertTrue(disk.copyCalls.isEmpty())
+
+        vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
+        vm.onGenerateClicked()
+        assertTrue(phase is ExportPhase.Done)
+        assertFalse(state.canSave)
+        vm.onSaveClicked()
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun save_singlePdf_opensPickerWithPdfNameAndType() {
+        val events = collectEvents()
+        vm.onNameChanged("Laporan")
+        vm.onGenerateClicked()
+        assertTrue(state.canSave)
+        vm.onSaveClicked()
+        assertEquals(listOf(ExportEvent.CreateDocument("Laporan.pdf", "application/pdf")), events)
+    }
+
+    @Test
+    fun save_zip_opensPickerWithZipNameAndType() {
+        val events = collectEvents()
+        vm.onModeSelected(ExportMode.SEPARATE_TO_ZIP)
+        vm.onNameChanged("Laporan")
+        vm.onGenerateClicked()
+        vm.onSaveClicked()
+        assertEquals(listOf(ExportEvent.CreateDocument("Laporan.zip", "application/zip")), events)
+    }
+
+    @Test
+    fun save_targetChosen_copiesAndReportsSuccess() {
+        val events = collectEvents()
+        vm.onNameChanged("Laporan")
+        vm.onGenerateClicked()
+        vm.onSaveTargetChosen("content://docs/1")
+        assertEquals(listOf("Laporan.pdf" to "content://docs/1"), disk.copyCalls)
+        assertEquals(listOf<ExportEvent>(ExportEvent.Saved), events)
+        assertFalse(state.isSaving)
+        // The result stays, so it can be saved again or shared.
+        assertTrue(phase is ExportPhase.Done)
+        assertTrue(state.canSave)
+    }
+
+    @Test
+    fun save_failureIsReported() {
+        val events = collectEvents()
+        disk.failCopy = true
+        vm.onGenerateClicked()
+        vm.onSaveTargetChosen("content://docs/1")
+        assertEquals(listOf<ExportEvent>(ExportEvent.SaveFailed), events)
+        assertFalse(state.isSaving)
+    }
+
+    @Test
+    fun save_pickerDismissed_doesNothing() {
+        val events = collectEvents()
+        vm.onGenerateClicked()
+        vm.onSaveTargetChosen(null)
+        assertTrue(disk.copyCalls.isEmpty())
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun save_whileSaving_optionsAndNewSavesAreBlocked() {
+        val events = collectEvents()
+        disk.copyMillis = 1_000
+        vm.onGenerateClicked()
+        vm.onSaveTargetChosen("content://docs/1")
+        assertTrue(state.isSaving)
+        assertFalse(state.optionsEnabled)
+
+        vm.onSaveTargetChosen("content://docs/2")
+        vm.onSaveClicked()
+        vm.onModeSelected(ExportMode.SEPARATE_TO_ZIP)
+        vm.onNameChanged("Lain")
+        vm.onGenerateClicked()
+        assertEquals(1, disk.copyCalls.size)
+        assertEquals(ExportMode.SINGLE_PDF, state.mode)
+        assertEquals(1, pdf.calls.size)
+        assertTrue(phase is ExportPhase.Done)
+
+        scheduler.advanceUntilIdle()
+        assertFalse(state.isSaving)
+        assertTrue(state.optionsEnabled)
+        assertEquals(listOf<ExportEvent>(ExportEvent.Saved), events)
+    }
+
+    @Test
+    fun save_afterResultDiscarded_isIgnored() {
+        vm.onGenerateClicked()
+        vm.onQualitySelected(Quality.SMALL)
+        vm.onSaveTargetChosen("content://docs/1")
+        assertTrue(disk.copyCalls.isEmpty())
     }
 }

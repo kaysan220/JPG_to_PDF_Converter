@@ -170,6 +170,16 @@
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         tools:text="Ukuran: 1,2 MB" />
 
+                    <!-- Saves the PDF or ZIP through the system picker. -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_save"
+                        style="?attr/materialButtonTonalStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_medium"
+                        android:text="@string/action_save"
+                        app:icon="@drawable/ic_save" />
+
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>
