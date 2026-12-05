@@ -284,4 +284,62 @@ class SettingsViewModelTest {
         assertEquals(FitMode.COVER, settings.fitMode)
         assertEquals(settings, state.settings)
     }
+
+    // --- Disabled options & validity (T4.2) ---
+
+    @Test
+    fun orientationAndLayout_enabled_forEveryOptionExceptFitToImage() {
+        PageSizeOption.entries.forEach { option ->
+            vm.onPageSizeSelected(option)
+            val expected = option != PageSizeOption.FIT_TO_IMAGE
+            assertEquals(option.name, expected, state.isOrientationEnabled)
+            assertEquals(option.name, expected, state.isLayoutEnabled)
+            assertEquals(option.name, !expected, state.isFitToImage)
+        }
+    }
+
+    @Test
+    fun fitToImage_keepsStoredOrientationAndLayout() {
+        vm.onOrientationSelected(Orientation.LANDSCAPE)
+        vm.onLayoutSelected(LayoutPreset.FOUR)
+        vm.onPageSizeSelected(PageSizeOption.FIT_TO_IMAGE)
+        vm.onPageSizeSelected(PageSizeOption.A5)
+        assertEquals(Orientation.LANDSCAPE, settings.orientation)
+        assertEquals(LayoutPreset.FOUR, settings.layout)
+        assertTrue(state.isOrientationEnabled)
+    }
+
+    @Test
+    fun canContinue_onlyWithoutErrors() {
+        assertTrue(state.canContinue)
+
+        vm.onPageSizeSelected(PageSizeOption.CUSTOM)
+        vm.onCustomWidthChanged("30")
+        assertFalse(state.canContinue)
+        vm.onCustomWidthChanged("")
+        assertFalse(state.canContinue)
+        vm.onCustomWidthChanged("210")
+        assertTrue(state.canContinue)
+
+        vm.onMarginPresetSelected(MarginPreset.CUSTOM)
+        vm.onMarginChanged(MarginSide.LEFT, "60")
+        assertFalse(state.canContinue)
+        vm.onMarginChanged(MarginSide.LEFT, "10")
+        assertTrue(state.canContinue)
+
+        vm.onCustomWidthChanged("50")
+        vm.onMarginPresetSelected(MarginPreset.WIDE) // content 10 mm < 20 mm
+        assertFalse(state.canContinue)
+        vm.onMarginPresetSelected(MarginPreset.NORMAL)
+        assertTrue(state.canContinue)
+    }
+
+    @Test
+    fun canContinue_afterLeavingInvalidCustomSize() {
+        vm.onPageSizeSelected(PageSizeOption.CUSTOM)
+        vm.onCustomHeightChanged("2000")
+        assertFalse(state.canContinue)
+        vm.onPageSizeSelected(PageSizeOption.FIT_TO_IMAGE) // custom size no longer applies
+        assertTrue(state.canContinue)
+    }
 }

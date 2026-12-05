@@ -89,5 +89,6 @@
     <string name="fit_cover">Penuh</string>
     <string name="settings_error_range">Isi %1$d–%2$d mm</string>
     <string name="settings_error_content_too_small">Area isi halaman kurang dari %1$d mm. Perkecil margin atau perbesar ukuran halaman.</string>
+    <string name="settings_fit_to_image_help">Satu gambar per halaman, ukuran dan arah halaman mengikuti gambar. Orientasi dan Gambar per halaman tidak berlaku untuk Sesuai Gambar.</string>
     <string name="action_next_export">Lanjut ke Ekspor</string>
 </resources>

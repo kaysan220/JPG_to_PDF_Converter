@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T4.2
+**Task berikutnya:** T4.3
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -41,7 +41,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T3.5 | Uji ukuran file per kualitas | ✅ |
 | T3.6 | Penulis PDF JPEG | ✅ |
 | T4.1 | Layar Pengaturan (UI & state) | ✅ |
-| T4.2 | Aturan opsi nonaktif & validasi | ⬜ |
+| T4.2 | Aturan opsi nonaktif & validasi | ✅ |
 | T4.3 | Pratinjau PdfRenderer | ⬜ |
 | T4.4 | Simpan pengaturan (DataStore) | ⬜ |
 | T5.1 | ExportOptions & GenerateFileNameUseCase | ⬜ |
@@ -59,6 +59,17 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T4.2 — Aturan opsi nonaktif & validasi — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 177 test, 0 gagal (`SettingsViewModelTest` +4: opsi aktif untuk setiap ukuran halaman, Sesuai Gambar mempertahankan orientasi/layout tersimpan, `canContinue` untuk ukuran/margin di luar batas, teks kosong, dan area isi terlalu kecil, serta valid lagi setelah keluar dari Kustom yang tidak valid).
+- Uji manual: **belum** dilakukan ("Selesai jika" hanya mensyaratkan build sukses).
+- File diubah: `ui/settings/SettingsViewModel.kt`, `ui/settings/SettingsFragment.kt`, `res/values/strings.xml`
+- File test: `test/.../ui/settings/SettingsViewModelTest.kt` (diubah)
+- Catatan:
+  - **Logika di ViewModel:** `SettingsUiState` mendapat `isFitToImage`, `isOrientationEnabled`, `isLayoutEnabled` (false untuk Sesuai Gambar) dan `canContinue` (= `errors.isEmpty()`, dari `SettingsValidator`). Fragment hanya me-render dari state.
+  - **Sesuai Gambar:** tombol Orientasi & Gambar per halaman dinonaktifkan (setiap tombol, karena menonaktifkan `MaterialButtonToggleGroup` tidak ikut menonaktifkan anaknya). Teks bantuan ditampilkan sebagai `helperText` dropdown Ukuran halaman, jadi `fragment_settings.xml` tidak perlu diubah. Nilai orientasi/layout tersimpan **tidak diubah** dan tetap terlihat (dalam kondisi nonaktif); nilai itu dipakai lagi saat pengguna memilih ukuran lain. Engine sudah mengabaikan keduanya untuk Sesuai Gambar (T3.2).
+  - **Lanjut ke Ekspor** nonaktif selama ada error validasi. `navigateToExport()` juga mengecek `canContinue` untuk ketukan yang terjadi bersamaan dengan perubahan state.
 
 ### T4.1 — Layar Pengaturan (UI & state) — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

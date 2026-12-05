@@ -3,6 +3,7 @@ package com.kn.jpgtopdf.ui.settings
 import android.os.Bundle
 import android.view.View
 import android.widget.EditText
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
@@ -121,8 +122,15 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 SettingsError.CUSTOM_HEIGHT_OUT_OF_RANGE in errors, SIZE_MIN, SIZE_MAX
             )
 
+            val pageSizeHelp = if (state.isFitToImage) getString(R.string.settings_fit_to_image_help) else null
+            if (binding.inputLayoutPageSize.helperText?.toString() != pageSizeHelp) {
+                binding.inputLayoutPageSize.helperText = pageSizeHelp
+            }
+
             binding.toggleOrientation.checkIfNeeded(ORIENTATION_BUTTONS.getValue(settings.orientation))
+            binding.toggleOrientation.setButtonsEnabled(state.isOrientationEnabled)
             binding.toggleLayout.checkIfNeeded(LAYOUT_BUTTONS.getValue(settings.layout))
+            binding.toggleLayout.setButtonsEnabled(state.isLayoutEnabled)
             binding.toggleFit.checkIfNeeded(FIT_BUTTONS.getValue(settings.fitMode))
 
             val marginChip = MARGIN_CHIPS.getValue(settings.marginPreset)
@@ -150,6 +158,8 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             )
 
             binding.textContentError.isVisible = state.isContentTooSmall
+
+            binding.buttonNext.isEnabled = state.canContinue
         } finally {
             isRendering = false
         }
@@ -181,7 +191,15 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         if (checkedButtonId != id) check(id)
     }
 
+    /** Disabling the group itself does not disable its buttons. */
+    private fun MaterialButtonToggleGroup.setButtonsEnabled(enabled: Boolean) {
+        isEnabled = enabled
+        children.forEach { it.isEnabled = enabled }
+    }
+
     private fun navigateToExport() {
+        // The button is disabled while invalid; this also covers a tap racing a state change.
+        if (!viewModel.state.value.canContinue) return
         val navController = findNavController()
         // Ignore a second tap that arrives after navigation has already happened.
         if (navController.currentDestination?.id == R.id.settingsFragment) {

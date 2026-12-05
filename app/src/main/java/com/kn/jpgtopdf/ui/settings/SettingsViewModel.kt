@@ -46,6 +46,20 @@ data class SettingsUiState(
     val isContentTooSmall: Boolean
         get() = SettingsError.CONTENT_WIDTH_TOO_SMALL in errors ||
             SettingsError.CONTENT_HEIGHT_TOO_SMALL in errors
+
+    /**
+     * Sesuai Gambar forces 1 image per page and the page follows each image, so orientation and
+     * layout do not apply. Their stored values are kept (not shown as changed) and come back
+     * when another page size is chosen.
+     */
+    val isFitToImage: Boolean get() = settings.pageSize == PageSize.FitToImage
+
+    val isOrientationEnabled: Boolean get() = !isFitToImage
+
+    val isLayoutEnabled: Boolean get() = !isFitToImage
+
+    /** Next to Export is only allowed with settings the PDF engine accepts. */
+    val canContinue: Boolean get() = errors.isEmpty()
 }
 
 /**
