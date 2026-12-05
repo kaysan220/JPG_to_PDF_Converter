@@ -10,8 +10,15 @@ import com.kn.jpgtopdf.domain.model.Orientation
 import com.kn.jpgtopdf.domain.model.PageSize
 import com.kn.jpgtopdf.domain.model.PaperType
 import com.kn.jpgtopdf.domain.model.SettingsError
+import com.kn.jpgtopdf.domain.model.ExportError
+import com.kn.jpgtopdf.domain.model.ExportResult
+import com.kn.jpgtopdf.domain.model.PdfSettings
 import com.kn.jpgtopdf.domain.repository.ImageRepository
+import com.kn.jpgtopdf.domain.repository.PdfOutput
+import com.kn.jpgtopdf.domain.repository.PdfRepository
+import com.kn.jpgtopdf.domain.repository.PreviewPage
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
+import com.kn.jpgtopdf.domain.usecase.GeneratePreviewUseCase
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +50,21 @@ class SettingsViewModelTest {
         override suspend fun clearCamera() = Unit
     }
 
+    // These tests cover settings only; the preview pipeline never gets past its debounce here.
+    private object NoPdf : PdfRepository {
+        override suspend fun generate(
+            images: List<ImageItem>,
+            settings: PdfSettings,
+            maxDpi: Int,
+            jpegQuality: Int,
+            forceOnePerPage: Boolean,
+            output: PdfOutput,
+            onProgress: (page: Int, total: Int) -> Unit
+        ): ExportResult = ExportResult.Failure(ExportError.NO_VALID_IMAGES)
+
+        override suspend fun renderPreviewPage(pageIndex: Int, maxWidthPx: Int, maxHeightPx: Int): PreviewPage? = null
+    }
+
     private lateinit var session: SessionViewModel
     private lateinit var vm: SettingsViewModel
     private lateinit var savedLocale: Locale
@@ -52,7 +74,7 @@ class SettingsViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         savedLocale = Locale.getDefault()
         session = SessionViewModel(SavedStateHandle(), LoadImagesUseCase(NoImages), NoTempFiles)
-        vm = SettingsViewModel(session)
+        vm = SettingsViewModel(session, GeneratePreviewUseCase(NoPdf))
     }
 
     @After

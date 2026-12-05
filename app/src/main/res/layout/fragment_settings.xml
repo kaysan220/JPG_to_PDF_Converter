@@ -9,7 +9,8 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <!-- Placeholder (T4.1): the rendered page, loading indicator and page navigation come in T4.3. -->
+    <!-- Preview area: the rendered page (sized to fit the ImageView minus padding), a loading
+         indicator and a message for the empty/error state. Page navigation sits below. -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_preview"
         style="?attr/materialCardViewOutlinedStyle"
@@ -28,6 +29,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:contentDescription="@string/settings_preview_description"
+                android:padding="@dimen/spacing_small"
                 android:scaleType="fitCenter" />
 
             <TextView
@@ -35,13 +37,63 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_gravity="center"
+                android:gravity="center"
+                android:padding="@dimen/spacing_medium"
                 android:text="@string/settings_preview_placeholder"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="?attr/colorOnSurfaceVariant" />
 
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/progress_preview"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:contentDescription="@string/preview_loading"
+                android:indeterminate="true"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
         </FrameLayout>
 
     </com.google.android.material.card.MaterialCardView>
+
+    <!-- ‹ Halaman x dari y ›; invisible (space kept) until a page is shown. -->
+    <LinearLayout
+        android:id="@+id/layout_preview_nav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:visibility="invisible"
+        tools:visibility="visible">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_previous_page"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/preview_previous_page"
+            android:text="@string/preview_previous_symbol"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/text_page_indicator"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="@dimen/spacing_small"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            tools:text="Halaman 1 dari 6" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/button_next_page"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/preview_next_page"
+            android:text="@string/preview_next_symbol"
+            android:textSize="20sp" />
+
+    </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
         android:id="@+id/scroll_settings"

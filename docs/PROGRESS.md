@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T4.3
+**Task berikutnya:** T4.4
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -42,7 +42,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T3.6 | Penulis PDF JPEG | ✅ |
 | T4.1 | Layar Pengaturan (UI & state) | ✅ |
 | T4.2 | Aturan opsi nonaktif & validasi | ✅ |
-| T4.3 | Pratinjau PdfRenderer | ⬜ |
+| T4.3 | Pratinjau PdfRenderer | ✅ |
 | T4.4 | Simpan pengaturan (DataStore) | ⬜ |
 | T5.1 | ExportOptions & GenerateFileNameUseCase | ⬜ |
 | T5.2 | Layar Ekspor: buat PDF, progres, batal | ⬜ |
@@ -59,6 +59,27 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T4.3 — Pratinjau PdfRenderer — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 194 test, 0 gagal. `SettingsPreviewTest` baru (17, ditambahkan setelah usulan disetujui pengguna) dengan `PdfRepository` palsu + waktu virtual: debounce (belum generate di 299 ms, generate di 300 ms dengan 72 DPI/q80/`Preview`/tanpa paksa 1 per hal), perubahan cepat → satu generate dengan nilai terakhir, perubahan saat generate → generate lama dibatalkan, settings tidak valid tidak memicu generate & pratinjau lama tetap, nilai sama tidak memicu generate, tambah gambar memicu generate, render di ukuran view, tanpa ukuran tetap loading sampai ukuran datang (ukuran 0 diabaikan), ukuran baru → render ulang halaman yang sama, halaman lama tetap saat loading, navigasi ‹ › & batas, › sebelum ada pratinjau diabaikan, jumlah halaman berkurang → halaman terakhir, gagal generate → error + detail, pulih setelah gagal, render gagal → `UNKNOWN`, Sesuai Gambar. `SettingsViewModelTest` disesuaikan dengan konstruktor baru.
+- Uji manual (emulator API 37): impor 5 gambar (1 JPEG EXIF 6 + 4 PNG) → Pengaturan. Pratinjau A4/Otomatis/1 per hal tampil ("Halaman 1 dari 5"), foto EXIF tegak ✅. › sampai halaman 5, tombol › nonaktif ✅. Pilih 4/hal → halaman aktif disesuaikan ke "Halaman 2 dari 2" ✅; ‹ → halaman 1 berisi grid 2×2 ✅. **Uji tekanan:** 48 ketukan cepat (orientasi, gambar/hal, margin) dalam ±4 detik → tanpa lag terasa/crash, pratinjau akhir sesuai state terakhir (Lanskap, 4/hal, Normal) ✅. `preview.pdf` dicek: 2 halaman `MediaBox [0 0 842 595]` (A4 lanskap), 5 `DCTDecode`, 26 KB ✅. Rotasi ke lanskap: pratinjau dirender ulang sesuai ukuran area baru, halaman tetap ✅. `logcat -b crash` kosong, proses tetap hidup ✅. Rotasi emulator dikembalikan (otomatis).
+- **"Pratinjau sama dengan hasil ekspor"**: ekspor belum ada (M5). Sama secara konstruksi: pratinjau memanggil `PdfRepository.generate` / `PdfGenerator` yang sama dengan pengaturan yang sama; yang beda hanya DPI 72 & JPEG q80 (spec 02 §7), yang tidak memengaruhi layout. Perbandingan visual dengan file ekspor nyata dilakukan di T5.2/T7.1.
+- File baru: `data/pdf/PdfPreviewRenderer.kt`, `domain/usecase/GeneratePreviewUseCase.kt`
+- File diubah: `domain/repository/PdfRepository.kt`, `data/repository/PdfRepositoryImpl.kt`, `ui/settings/SettingsViewModel.kt`, `ui/settings/SettingsFragment.kt`, `res/layout/fragment_settings.xml`, `res/values/strings.xml`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `di/AppContainer.kt`: membuat satu `PdfPreviewRenderer` untuk `PdfRepositoryImpl`.
+  - `di/ViewModelFactory.kt`: `SettingsViewModel` kini butuh `GeneratePreviewUseCase`.
+  - `test/.../ui/settings/SettingsViewModelTest.kt`: konstruktor baru + `PdfRepository` palsu (agar test tetap terkompilasi).
+- File test baru: `test/.../ui/settings/SettingsPreviewTest.kt`
+- Catatan:
+  - **Keputusan pengguna (2026-12-05):** halaman hasil render melewati domain sebagai array piksel. `PreviewPage(pageIndex, pageCount, widthPx, heightPx, pixels: IntArray)` (di `PdfRepository.kt`, Kotlin murni, bukan data class). `PdfPreviewRenderer` merender ke `Bitmap`, menyalin piksel, lalu langsung `recycle()`. ViewModel hanya memegang `IntArray`; Fragment membuat `Bitmap` hanya jika halaman berganti (referensi berbeda). Tidak ada Bitmap di state ViewModel/`SavedStateHandle`. Biaya: satu salinan ±4–6 MB per render.
+  - **`PdfRepository.renderPreviewPage(pageIndex, maxWidthPx, maxHeightPx)`**: indeks di luar jangkauan → halaman terakhir; `null` jika file tidak ada/rusak/OOM. Bitmap dibuat **muat di dalam** area ImageView (lebar *dan* tinggi, rasio tetap, maks 4096 px per sisi), bukan hanya selebar view: untuk halaman potret di area pratinjau yang pendek, ini menghemat memori tanpa beda tampilan. Latar putih (`eraseColor`) sebelum `render`.
+  - **Serialisasi:** `PdfPreviewRenderer` memegang satu `Mutex`. `render()` dan `withExclusiveAccess {}` memakainya; `PdfRepositoryImpl` membungkus pembuatan `PdfOutput.Preview` dengan `withExclusiveAccess`, jadi halaman tidak pernah dibaca saat `preview.pdf` sedang ditimpa. `ParcelFileDescriptor`/`PdfRenderer`/`Page` dibuka dan ditutup per panggilan (`finally`; descriptor ditutup sendiri hanya jika `PdfRenderer` gagal dibuat, karena renderer memilikinya). Ekspor (`PdfOutput.Export`) tidak memakai lock.
+  - **`GeneratePreviewUseCase`**: `invoke(images, settings)` → `generate(..., maxDpi = 72, jpegQuality = 80, forceOnePerPage = false, Preview)`; `renderPage(...)` meneruskan ke repository.
+  - **ViewModel:** alur 1: `combine(gambar, settings)` → hanya settings valid (`SettingsValidator`; pratinjau lama tetap saat tidak valid, spec 04 §3) → `distinctUntilChanged` → tandai loading → `debounce(300)` → `collectLatest { generate }`. Alur 2: `combine(pdfTerbuat, halamanDiminta, ukuranArea)` → `collectLatest { render }`; jika halaman diminta ≥ jumlah halaman, nilainya dikoreksi lalu render ulang. `PreviewUiState(page, isGenerating, isRendering, error, errorDetail)`; halaman lama tetap terlihat selama loading. Gagal → pesan sesuai `ExportError` (gambar tidak terbaca menyebut namanya).
+  - **UI:** `CircularProgressIndicator` di tengah kartu saat loading; teks di tengah untuk kosong/error; baris `‹ Halaman x dari y ›` di bawah kartu (`invisible` sampai ada halaman, tombol nonaktif di ujung). Ukuran area dari `OnLayoutChangeListener` ImageView dikurangi padding. Tombol ‹ › memakai teks (tanpa drawable baru).
+  - Indeks halaman tidak disimpan di `SavedStateHandle` (setelah process death kembali ke halaman 1). Latar abu-abu/bayangan halaman (spec 04 §4) sesuai jadwal di T6.3. Lanskap ponsel: pratinjau kecil karena area sempit (sudah dijadwalkan T6.3 langkah 5).
 
 ### T4.2 — Aturan opsi nonaktif & validasi — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
@@ -508,6 +529,7 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
+- ✅ **Unit test pratinjau (dari T4.3)** — disetujui & dikerjakan 2026-12-05 di T4.3 (`SettingsPreviewTest`). Usulan asli: `SettingsViewModelTest` dengan `PdfRepository` palsu + waktu virtual: debounce (perubahan cepat → satu generate), settings tidak valid tidak memicu generate, koreksi halaman saat jumlah halaman berkurang, navigasi ‹ › di batas, pemetaan error. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test untuk T4.1** — disetujui & dikerjakan 2026-12-05 di T4.1 (`SettingsViewModelTest`, test codec di `SessionViewModelTest`).
 - ✅ **Tata letak lanskap Pengaturan (dari T4.1)** — disetujui 2026-12-05, dimasukkan ke T6.3 langkah 5 (`milestones/M6-polish.md`).
 - ✅ **Diputuskan 2026-12-05: opsi 2** → `DECISIONS.md` D26, task T3.6. Catatan asli di bawah dipertahankan sebagai riwayat.

@@ -1,9 +1,11 @@
 package com.kn.jpgtopdf.ui.settings
 
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
 import android.widget.EditText
 import androidx.core.view.children
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
@@ -19,12 +21,14 @@ import com.google.android.material.textfield.TextInputLayout
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentSettingsBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
+import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
 import com.kn.jpgtopdf.domain.model.Orientation
 import com.kn.jpgtopdf.domain.model.SettingsError
 import com.kn.jpgtopdf.domain.model.SettingsValidator
+import com.kn.jpgtopdf.domain.repository.PreviewPage
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.launch
 
@@ -50,6 +54,9 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     /** True while [render] runs, so listeners can tell programmatic changes from user input. */
     private var isRendering = false
 
+    /** The page whose bitmap the ImageView shows, so a bitmap is built only for a new page. */
+    private var shownPage: PreviewPage? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentSettingsBinding.bind(view)
@@ -60,12 +67,66 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         binding.textContentError.text =
             getString(R.string.settings_error_content_too_small, SettingsValidator.CONTENT_MIN_MM.toInt())
         binding.buttonNext.setOnClickListener { navigateToExport() }
+        setUpPreview()
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                viewModel.state.collect(::render)
+                launch { viewModel.state.collect(::render) }
+                launch { viewModel.preview.collect(::renderPreview) }
             }
         }
+    }
+
+    private fun setUpPreview() {
+        // The page is rendered to fit the space inside the ImageView's padding.
+        binding.imagePreview.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            viewModel.onPreviewSizeChanged(
+                v.width - v.paddingLeft - v.paddingRight,
+                v.height - v.paddingTop - v.paddingBottom
+            )
+        }
+        binding.buttonPreviousPage.setOnClickListener { viewModel.onPreviousPage() }
+        binding.buttonNextPage.setOnClickListener { viewModel.onNextPage() }
+    }
+
+    private fun renderPreview(state: PreviewUiState) {
+        val page = state.page
+        if (page !== shownPage) {
+            shownPage = page
+            binding.imagePreview.setImageBitmap(
+                page?.let { Bitmap.createBitmap(it.pixels, it.widthPx, it.heightPx, Bitmap.Config.ARGB_8888) }
+            )
+        }
+        binding.imagePreview.contentDescription = if (page != null) {
+            getString(R.string.preview_page_description, state.pageIndex + 1, state.pageCount)
+        } else {
+            getString(R.string.settings_preview_description)
+        }
+
+        binding.progressPreview.isVisible = state.isLoading
+
+        val message = when {
+            state.error != null -> previewErrorText(state.error, state.errorDetail)
+            page == null && !state.isLoading -> getString(R.string.settings_preview_placeholder)
+            else -> null
+        }
+        binding.textPreviewPlaceholder.isVisible = message != null
+        if (message != null) binding.textPreviewPlaceholder.text = message
+
+        binding.layoutPreviewNav.isInvisible = state.pageCount == 0
+        binding.textPageIndicator.text =
+            getString(R.string.preview_page_indicator, state.pageIndex + 1, state.pageCount)
+        binding.buttonPreviousPage.isEnabled = state.canGoPrevious
+        binding.buttonNextPage.isEnabled = state.canGoNext
+    }
+
+    private fun previewErrorText(error: ExportError, detail: String?): String = when (error) {
+        ExportError.NO_VALID_IMAGES -> getString(R.string.preview_error_no_images)
+        ExportError.IMAGE_UNREADABLE ->
+            if (detail != null) getString(R.string.preview_error_image, detail)
+            else getString(R.string.preview_error_generic)
+        ExportError.OUT_OF_MEMORY -> getString(R.string.preview_error_memory)
+        ExportError.WRITE_FAILED, ExportError.UNKNOWN -> getString(R.string.preview_error_generic)
     }
 
     private fun setUpPageSize() {
@@ -209,6 +270,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        shownPage = null
         _binding = null
     }
 

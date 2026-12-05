@@ -13,6 +13,24 @@ sealed interface PdfOutput {
     data object Preview : PdfOutput
 }
 
+/**
+ * One rendered page of the preview PDF, as platform-independent pixels (the domain has no
+ * Android types). The UI turns it into a bitmap; it is held in memory only, never saved.
+ *
+ * Not a data class on purpose: equality is by reference, so a new render is always a new value.
+ *
+ * @param pageIndex 0-based index of this page (clamped to the pages that exist).
+ * @param pageCount number of pages in the preview PDF.
+ * @param pixels `widthPx * heightPx` colors, row by row, `0xAARRGGBB`.
+ */
+class PreviewPage(
+    val pageIndex: Int,
+    val pageCount: Int,
+    val widthPx: Int,
+    val heightPx: Int,
+    val pixels: IntArray
+)
+
 interface PdfRepository {
     /**
      * Builds one PDF from the valid [images] (invalid ones are skipped).
@@ -34,4 +52,14 @@ interface PdfRepository {
         output: PdfOutput,
         onProgress: (page: Int, total: Int) -> Unit = { _, _ -> }
     ): ExportResult
+
+    /**
+     * Renders page [pageIndex] of the last [PdfOutput.Preview] PDF, scaled to fit inside
+     * [maxWidthPx] × [maxHeightPx] (aspect ratio kept). An index past the last page renders the
+     * last page. Never runs at the same time as a preview generation, so it never reads a
+     * half-written file.
+     *
+     * @return the page, or null if there is no preview PDF or it cannot be rendered.
+     */
+    suspend fun renderPreviewPage(pageIndex: Int, maxWidthPx: Int, maxHeightPx: Int): PreviewPage?
 }

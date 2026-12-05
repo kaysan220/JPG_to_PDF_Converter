@@ -6,6 +6,7 @@ import com.kn.jpgtopdf.core.DispatcherProvider
 import com.kn.jpgtopdf.data.image.BitmapDecoder
 import com.kn.jpgtopdf.data.image.ImageMetadataReader
 import com.kn.jpgtopdf.data.pdf.PdfGenerator
+import com.kn.jpgtopdf.data.pdf.PdfPreviewRenderer
 import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
 import com.kn.jpgtopdf.data.repository.PdfRepositoryImpl
 import com.kn.jpgtopdf.data.storage.TempFileManager
@@ -47,6 +48,8 @@ class AppContainer(context: Context) {
                 bitmapDecoder = BitmapDecoder(appContext.contentResolver),
                 calculatePageLayout = CalculatePageLayoutUseCase()
             ),
+            // One instance: its lock serializes every access to the preview file.
+            previewRenderer = PdfPreviewRenderer(),
             tempFileManager = tempFileManager,
             dispatchers = dispatchers
         )
