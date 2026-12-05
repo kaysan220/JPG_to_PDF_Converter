@@ -15,6 +15,7 @@ import com.kn.jpgtopdf.domain.repository.PreviewPage
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.GeneratePreviewUseCase
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import com.kn.jpgtopdf.ui.FakeSettingsRepository
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -120,7 +121,7 @@ class SettingsPreviewTest {
         scheduler = dispatcher.scheduler
         Dispatchers.setMain(dispatcher)
         pdf = FakePdfRepository()
-        session = SessionViewModel(SavedStateHandle(), LoadImagesUseCase(FakeImages), NoTempFiles)
+        session = SessionViewModel(SavedStateHandle(), LoadImagesUseCase(FakeImages), NoTempFiles, FakeSettingsRepository())
         session.addImages(listOf("a.jpg", "b.jpg", "c.jpg"), isTemp = false)
         vm = SettingsViewModel(session, GeneratePreviewUseCase(pdf))
     }

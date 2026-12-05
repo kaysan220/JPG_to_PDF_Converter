@@ -1,6 +1,7 @@
 package com.kn.jpgtopdf.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.LayoutPreset
@@ -10,7 +11,9 @@ import com.kn.jpgtopdf.domain.model.Orientation
 import com.kn.jpgtopdf.domain.model.PageSize
 import com.kn.jpgtopdf.domain.model.PaperType
 import com.kn.jpgtopdf.domain.model.PdfSettings
+import com.kn.jpgtopdf.domain.model.Quality
 import com.kn.jpgtopdf.domain.repository.ImageRepository
+import com.kn.jpgtopdf.domain.repository.StoredSettings
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import com.kn.jpgtopdf.domain.usecase.SortOrder
@@ -70,6 +73,7 @@ class SessionViewModelTest {
     }
 
     private val tempFiles = FakeTempFileRepository()
+    private val settingsRepo = FakeSettingsRepository()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -79,14 +83,14 @@ class SessionViewModelTest {
 
     @Test
     fun initialState_isEmptyAndNotLoading() {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         assertEquals(SessionState(), vm.state.value)
     }
 
     @Test
     fun addImages_appendsInOrder_andTogglesLoading() = runTest(dispatcher) {
         repository.gate = CompletableDeferred()
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
 
         vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
         advanceUntilIdle()
@@ -107,7 +111,7 @@ class SessionViewModelTest {
 
     @Test
     fun addImages_emptyList_doesNothing() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.addImages(emptyList(), isTemp = false)
         assertFalse(vm.state.value.isLoading)
         advanceUntilIdle()
@@ -117,7 +121,7 @@ class SessionViewModelTest {
     @Test
     fun overlappingLoads_stayLoadingUntilAllFinish() = runTest(dispatcher) {
         repository.gate = CompletableDeferred()
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.addImages(listOf("content://x/1"), isTemp = false)
         vm.addImages(listOf("content://x/2"), isTemp = false)
         advanceUntilIdle()
@@ -132,12 +136,12 @@ class SessionViewModelTest {
     @Test
     fun images_surviveRecreationThroughSavedStateHandle() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val first = SessionViewModel(handle, useCase, tempFiles)
+        val first = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         first.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
         advanceUntilIdle()
 
         // Simulates process death: new ViewModel, same saved state.
-        val restored = SessionViewModel(handle, useCase, tempFiles)
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertEquals(first.state.value.images, restored.state.value.images)
         assertFalse(restored.state.value.isLoading)
     }
@@ -153,7 +157,7 @@ class SessionViewModelTest {
 
     @Test
     fun addImages_emitsImportFinishedOnce() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         val events = collectEvents(vm)
 
         vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
@@ -164,7 +168,7 @@ class SessionViewModelTest {
     @Test
     fun overlappingLoads_emitSingleEventWithTotal() = runTest(dispatcher) {
         repository.gate = CompletableDeferred()
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         val events = collectEvents(vm)
 
         vm.addImages(listOf("content://x/1"), isTemp = false)
@@ -179,7 +183,7 @@ class SessionViewModelTest {
 
     @Test
     fun emptyInput_emitsNoEvent() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         val events = collectEvents(vm)
         vm.addImages(emptyList(), isTemp = false)
         advanceUntilIdle()
@@ -188,7 +192,7 @@ class SessionViewModelTest {
 
     @Test
     fun event_isBufferedUntilCollected() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.addImages(listOf("content://x/1"), isTemp = false)
         advanceUntilIdle()
 
@@ -202,7 +206,7 @@ class SessionViewModelTest {
 
     @Test
     fun prepareCamera_createsFile_andEmitsLaunchCamera() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         val events = collectEvents(vm)
 
         vm.prepareCamera()
@@ -214,7 +218,7 @@ class SessionViewModelTest {
     @Test
     fun prepareCamera_creationFails_emitsCameraFileFailed() = runTest(dispatcher) {
         tempFiles.failCreate = true
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         val events = collectEvents(vm)
 
         vm.prepareCamera()
@@ -224,7 +228,7 @@ class SessionViewModelTest {
 
     @Test
     fun cameraSuccess_addsPhotoAsTempFile() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         val events = collectEvents(vm)
         vm.prepareCamera()
         advanceUntilIdle()
@@ -242,7 +246,7 @@ class SessionViewModelTest {
 
     @Test
     fun cameraCancelled_deletesFile() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.prepareCamera()
         advanceUntilIdle()
 
@@ -254,7 +258,7 @@ class SessionViewModelTest {
 
     @Test
     fun cameraSuccessButEmptyFile_deletesFile() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.prepareCamera()
         advanceUntilIdle()
 
@@ -267,14 +271,14 @@ class SessionViewModelTest {
     @Test
     fun pendingCameraUri_survivesRecreation() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val first = SessionViewModel(handle, useCase, tempFiles)
+        val first = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         first.prepareCamera()
         advanceUntilIdle()
         val uri = tempFiles.files.keys.single()
         tempFiles.files[uri] = 1_000L
 
         // Process death while the camera app is in front.
-        val restored = SessionViewModel(handle, useCase, tempFiles)
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         restored.onCameraResult(true)
         advanceUntilIdle()
         assertEquals(listOf(uri), restored.state.value.images.map { it.uri })
@@ -282,7 +286,7 @@ class SessionViewModelTest {
 
     @Test
     fun onCameraResult_withoutPendingCapture_doesNothing() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.onCameraResult(true)
         advanceUntilIdle()
         assertTrue(vm.state.value.images.isEmpty())
@@ -290,7 +294,7 @@ class SessionViewModelTest {
 
     @Test
     fun prepareCamera_deletesLeftoverPendingFile() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.prepareCamera()
         advanceUntilIdle()
         val first = tempFiles.files.keys.single()
@@ -304,7 +308,7 @@ class SessionViewModelTest {
     // --- Remove & undo ---
 
     private fun TestScope.vmWithImages(vararg uris: String, isTemp: Boolean = false): SessionViewModel {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.addImages(uris.toList(), isTemp)
         advanceUntilIdle()
         return vm
@@ -423,12 +427,12 @@ class SessionViewModelTest {
     @Test
     fun removal_isSavedToSavedStateHandle() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
         advanceUntilIdle()
 
         vm.removeImage(vm.state.value.images[0].id)
-        val restored = SessionViewModel(handle, useCase, tempFiles)
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertEquals(listOf("content://x/2"), restored.uris())
     }
 
@@ -458,12 +462,12 @@ class SessionViewModelTest {
     @Test
     fun moveImage_isSavedToSavedStateHandle() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
         advanceUntilIdle()
 
         vm.moveImage(1, 0)
-        val restored = SessionViewModel(handle, useCase, tempFiles)
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
     }
 
@@ -478,7 +482,7 @@ class SessionViewModelTest {
             sampleItem(id = "c", uri = "content://x/c").copy(displayName = "IMG1.jpg")
         )
         val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
-        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
 
         vm.sort(SortOrder.NAME_ASC)
         assertEquals(listOf("content://x/c", "content://x/b", "content://x/a"), vm.uris())
@@ -493,10 +497,10 @@ class SessionViewModelTest {
             sampleItem(id = "b", uri = "content://x/2").copy(dateTaken = 1_000L)
         )
         val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
-        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
 
         vm.sort(SortOrder.DATE_ASC)
-        val restored = SessionViewModel(handle, useCase, tempFiles)
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
     }
 
@@ -509,7 +513,7 @@ class SessionViewModelTest {
             sampleItem(id = "b", uri = "content://x/2")
         )
         val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
-        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
 
         val seen = mutableListOf<Int>()
         repeat(4) {
@@ -531,12 +535,12 @@ class SessionViewModelTest {
     @Test
     fun rotateImage_isSavedToSavedStateHandle() = runTest(dispatcher) {
         val handle = SavedStateHandle()
-        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         vm.addImages(listOf("content://x/1"), isTemp = false)
         advanceUntilIdle()
 
         vm.rotateImage(vm.state.value.images[0].id)
-        val restored = SessionViewModel(handle, useCase, tempFiles)
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertEquals(90, restored.state.value.images[0].userRotation)
     }
 
@@ -585,14 +589,14 @@ class SessionViewModelTest {
 
     @Test
     fun settings_defaultWhenNothingSaved() {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         assertEquals(PdfSettings(), vm.settings.value)
     }
 
     @Test
     fun updateSettings_isSavedAndRestored() {
         val handle = SavedStateHandle()
-        val vm = SessionViewModel(handle, useCase, tempFiles)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         val changed = PdfSettings(
             pageSize = PageSize.Custom(305f, 297f),
             orientation = Orientation.LANDSCAPE,
@@ -604,7 +608,7 @@ class SessionViewModelTest {
         vm.updateSettings { changed }
         assertEquals(changed, vm.settings.value)
 
-        val restored = SessionViewModel(handle, useCase, tempFiles)
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertEquals(changed, restored.settings.value)
     }
 
@@ -612,7 +616,7 @@ class SessionViewModelTest {
     fun settings_corruptSavedValue_restoresDefault() {
         for (corrupt in listOf("", "garbage", "1|PRESET|B9|0.0|0.0|AUTO|ONE|NORMAL|10|10|10|10|CONTAIN")) {
             val handle = SavedStateHandle(mapOf("session_settings" to corrupt))
-            val vm = SessionViewModel(handle, useCase, tempFiles)
+            val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
             assertEquals("for \"$corrupt\"", PdfSettings(), vm.settings.value)
         }
     }
@@ -654,6 +658,173 @@ class SessionViewModelTest {
         assertNull(PdfSettingsCodec.decode(valid.replace("PRESET", "ROUND"))) // unknown page kind
         assertNull(PdfSettingsCodec.decode(valid.replace("AUTO", "SIDEWAYS"))) // unknown enum
         assertNull(PdfSettingsCodec.decode(valid.replace("10.0", "ten"))) // not a number
+    }
+
+    // --- Saving and loading settings across sessions (T4.4) ---
+
+    private val storedChoice = PdfSettings(
+        pageSize = PageSize.FitToImage,
+        orientation = Orientation.LANDSCAPE,
+        layout = LayoutPreset.TWO,
+        fitMode = FitMode.COVER
+    )
+
+    @Test
+    fun newSession_usesStoredValues_afterLoad() = runTest(dispatcher) {
+        settingsRepo.stored = StoredSettings(storedChoice, ExportMode.SEPARATE_TO_ZIP, Quality.HIGH)
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+
+        // Defaults until the load has run.
+        assertEquals(PdfSettings(), vm.settings.value)
+        assertEquals(ExportMode.SINGLE_PDF, vm.exportMode.value)
+        assertEquals(Quality.BALANCED, vm.quality.value)
+
+        advanceUntilIdle()
+        assertEquals(storedChoice, vm.settings.value)
+        assertEquals(ExportMode.SEPARATE_TO_ZIP, vm.exportMode.value)
+        assertEquals(Quality.HIGH, vm.quality.value)
+
+        // Loading is not a user change: nothing is written back.
+        assertTrue(settingsRepo.savedPdfSettings.isEmpty())
+        assertTrue(settingsRepo.savedExportChoices.isEmpty())
+
+        // The loaded values reach the SavedStateHandle, so process death restores them.
+        settingsRepo.stored = StoredSettings()
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(storedChoice, restored.settings.value)
+        assertEquals(ExportMode.SEPARATE_TO_ZIP, restored.exportMode.value)
+        assertEquals(Quality.HIGH, restored.quality.value)
+    }
+
+    @Test
+    fun nothingStored_keepsDefaults() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(PdfSettings(), vm.settings.value)
+        assertEquals(ExportMode.SINGLE_PDF, vm.exportMode.value)
+        assertEquals(Quality.BALANCED, vm.quality.value)
+    }
+
+    @Test
+    fun userChangeBeforeLoadFinishes_isNotOverwrittenByStoredValues() = runTest(dispatcher) {
+        settingsRepo.stored = StoredSettings(storedChoice, ExportMode.SEPARATE_TO_ZIP, Quality.HIGH)
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        val mine = PdfSettings(layout = LayoutPreset.FOUR)
+
+        vm.updateSettings { mine }
+        vm.updateQuality(Quality.SMALL)
+        advanceUntilIdle()
+
+        assertEquals(mine, vm.settings.value)
+        assertEquals(Quality.SMALL, vm.quality.value)
+        // The export mode was untouched, so the stored one is still loaded...
+        assertEquals(ExportMode.SEPARATE_TO_ZIP, vm.exportMode.value)
+        // ...and the quality change is saved together with it, not with the default mode.
+        assertEquals(ExportMode.SEPARATE_TO_ZIP to Quality.SMALL, settingsRepo.savedExportChoices.last())
+    }
+
+    @Test
+    fun restoredFromSavedState_ignoresStoredValues() = runTest(dispatcher) {
+        val mine = PdfSettings(layout = LayoutPreset.FOUR)
+        val handle = SavedStateHandle(
+            mapOf(
+                "session_settings" to PdfSettingsCodec.encode(mine),
+                "session_export_mode" to ExportMode.SEPARATE_TO_FOLDER.name,
+                "session_quality" to Quality.SMALL.name
+            )
+        )
+        settingsRepo.stored = StoredSettings(storedChoice, ExportMode.SEPARATE_TO_ZIP, Quality.HIGH)
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+
+        assertEquals(mine, vm.settings.value)
+        assertEquals(ExportMode.SEPARATE_TO_FOLDER, vm.exportMode.value)
+        assertEquals(Quality.SMALL, vm.quality.value)
+    }
+
+    @Test
+    fun corruptSavedExportChoice_restoresDefaults_withoutCrash() = runTest(dispatcher) {
+        val handle = SavedStateHandle(
+            mapOf("session_export_mode" to "TELEPORT", "session_quality" to "")
+        )
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(ExportMode.SINGLE_PDF, vm.exportMode.value)
+        assertEquals(Quality.BALANCED, vm.quality.value)
+    }
+
+    @Test
+    fun validSettingsChange_isSaved() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        val changed = PdfSettings(orientation = Orientation.PORTRAIT)
+        vm.updateSettings { changed }
+        advanceUntilIdle()
+        assertEquals(listOf(changed), settingsRepo.savedPdfSettings)
+    }
+
+    @Test
+    fun invalidSettingsChange_isNotSaved_butStaysInSession() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        val typing = PdfSettings(pageSize = PageSize.Custom(Float.NaN, 297f))
+        vm.updateSettings { typing }
+        advanceUntilIdle()
+        assertEquals(typing, vm.settings.value)
+        assertTrue(settingsRepo.savedPdfSettings.isEmpty())
+
+        // Fixing the input saves the valid value.
+        val fixed = PdfSettings(pageSize = PageSize.Custom(210f, 297f))
+        vm.updateSettings { fixed }
+        advanceUntilIdle()
+        assertEquals(listOf(fixed), settingsRepo.savedPdfSettings)
+    }
+
+    @Test
+    fun unchangedSettings_areNotSaved() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        vm.updateSettings { it }
+        advanceUntilIdle()
+        assertTrue(settingsRepo.savedPdfSettings.isEmpty())
+    }
+
+    @Test
+    fun rapidSettingsChanges_lastValueIsSavedLast() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        vm.updateSettings { it.copy(layout = LayoutPreset.TWO) }
+        vm.updateSettings { it.copy(layout = LayoutPreset.FOUR) }
+        vm.updateSettings { it.copy(orientation = Orientation.LANDSCAPE) }
+        advanceUntilIdle()
+        val last = PdfSettings(layout = LayoutPreset.FOUR, orientation = Orientation.LANDSCAPE)
+        assertEquals(last, settingsRepo.savedPdfSettings.last())
+        assertEquals(last, settingsRepo.stored.pdfSettings)
+    }
+
+    @Test
+    fun exportChoice_isSavedAndKeptInSavedState() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        vm.updateExportMode(ExportMode.SEPARATE_TO_ZIP)
+        vm.updateQuality(Quality.HIGH)
+        advanceUntilIdle()
+
+        assertEquals(ExportMode.SEPARATE_TO_ZIP to Quality.HIGH, settingsRepo.savedExportChoices.last())
+        assertEquals(StoredSettings(PdfSettings(), ExportMode.SEPARATE_TO_ZIP, Quality.HIGH), settingsRepo.stored)
+
+        settingsRepo.stored = StoredSettings()
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(ExportMode.SEPARATE_TO_ZIP, restored.exportMode.value)
+        assertEquals(Quality.HIGH, restored.quality.value)
+    }
+
+    @Test
+    fun unchangedExportChoice_isNotSaved() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        vm.updateExportMode(ExportMode.SINGLE_PDF)
+        vm.updateQuality(Quality.BALANCED)
+        advanceUntilIdle()
+        assertTrue(settingsRepo.savedExportChoices.isEmpty())
     }
 
     private companion object {

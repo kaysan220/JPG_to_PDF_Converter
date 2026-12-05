@@ -3,6 +3,7 @@ package com.kn.jpgtopdf.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
@@ -13,15 +14,20 @@ import com.kn.jpgtopdf.domain.model.Orientation
 import com.kn.jpgtopdf.domain.model.PageSize
 import com.kn.jpgtopdf.domain.model.PaperType
 import com.kn.jpgtopdf.domain.model.PdfSettings
+import com.kn.jpgtopdf.domain.model.Quality
+import com.kn.jpgtopdf.domain.model.SettingsValidator
+import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import com.kn.jpgtopdf.domain.usecase.SortImagesUseCase
 import com.kn.jpgtopdf.domain.usecase.SortOrder
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -54,14 +60,19 @@ sealed interface SessionEvent {
  * Session shared by all screens, scoped to the nav graph:
  * `by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }`.
  *
- * The image list (URI + metadata, never bitmaps) and the PDF settings are mirrored into
- * [SavedStateHandle] on every change and restored when the ViewModel is recreated after
- * process death.
+ * The image list (URI + metadata, never bitmaps), the PDF settings and the export choice are
+ * mirrored into [SavedStateHandle] on every change and restored when the ViewModel is
+ * recreated after process death.
+ *
+ * Settings and export choice also outlive the session through [SettingsRepository]: a new
+ * session starts from the last saved values (defaults until they are loaded), and every
+ * valid change is saved.
  */
 class SessionViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val loadImages: LoadImagesUseCase,
     private val tempFiles: TempFileRepository,
+    private val settingsRepository: SettingsRepository,
     // Stateless and dependency-free, so a default instance is enough.
     private val sortImages: SortImagesUseCase = SortImagesUseCase()
 ) : ViewModel() {
@@ -81,6 +92,35 @@ class SessionViewModel(
      */
     val settings: StateFlow<PdfSettings> = _settings.asStateFlow()
 
+    private val _exportMode = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_EXPORT_MODE)?.let { name -> ExportMode.entries.firstOrNull { it.name == name } }
+            ?: ExportMode.SINGLE_PDF
+    )
+    val exportMode: StateFlow<ExportMode> = _exportMode.asStateFlow()
+
+    private val _quality = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_QUALITY)?.let { name -> Quality.entries.firstOrNull { it.name == name } }
+            ?: Quality.BALANCED
+    )
+    val quality: StateFlow<Quality> = _quality.asStateFlow()
+
+    // True once this session has its own value (restored, loaded or changed by the user),
+    // so a late load from storage never overwrites it.
+    private var hasSessionSettings = savedStateHandle.contains(KEY_SETTINGS)
+    private var hasSessionExportMode = savedStateHandle.contains(KEY_EXPORT_MODE)
+    private var hasSessionQuality = savedStateHandle.contains(KEY_QUALITY)
+
+    // Completed when the initial load from storage is over (or was not needed). Export choice
+    // writes wait for it, so they never write a default mode/quality over a stored one.
+    private val storedLoaded = CompletableDeferred<Unit>()
+
+    // Latest valid PDF settings waiting to be saved. StateFlow conflates, and a single collector
+    // writes them one at a time, so the last value always wins.
+    private val pdfSettingsToSave = MutableStateFlow<PdfSettings?>(null)
+
+    // Signal that mode or quality changed; the collector writes the values current at that time.
+    private val exportChoiceChanged = Channel<Unit>(Channel.CONFLATED)
+
     private val _events = Channel<SessionEvent>(Channel.BUFFERED)
 
     /** Collect only while the view is at least STARTED; events wait in the buffer otherwise. */
@@ -99,6 +139,43 @@ class SessionViewModel(
     private var lastRemoved: RemovedImage? = null
 
     private class RemovedImage(val item: ImageItem, val index: Int)
+
+    init {
+        if (!hasSessionSettings || !hasSessionExportMode || !hasSessionQuality) {
+            viewModelScope.launch {
+                try {
+                    val stored = settingsRepository.load()
+                    // Each value is taken only if this session has no value of its own yet.
+                    if (!hasSessionSettings) {
+                        hasSessionSettings = true
+                        _settings.value = stored.pdfSettings
+                        savedStateHandle[KEY_SETTINGS] = PdfSettingsCodec.encode(stored.pdfSettings)
+                    }
+                    if (!hasSessionExportMode) {
+                        hasSessionExportMode = true
+                        setExportMode(stored.exportMode)
+                    }
+                    if (!hasSessionQuality) {
+                        hasSessionQuality = true
+                        setQuality(stored.quality)
+                    }
+                } finally {
+                    storedLoaded.complete(Unit)
+                }
+            }
+        } else {
+            storedLoaded.complete(Unit)
+        }
+        viewModelScope.launch {
+            pdfSettingsToSave.filterNotNull().collect { settingsRepository.savePdfSettings(it) }
+        }
+        viewModelScope.launch {
+            storedLoaded.await()
+            exportChoiceChanged.receiveAsFlow().collect {
+                settingsRepository.saveExportChoice(_exportMode.value, _quality.value)
+            }
+        }
+    }
 
     /** Reads metadata for [uris] and appends the images to the session, in picker order. */
     fun addImages(uris: List<String>, isTemp: Boolean) {
@@ -216,11 +293,43 @@ class SessionViewModel(
         updateImages { ImageListOps.rotate(it, id) }
     }
 
-    /** Replaces the settings with [transform] of the current value; equal results are a no-op. */
+    /**
+     * Replaces the settings with [transform] of the current value; equal results are a no-op.
+     * Valid results are also saved for the next session.
+     */
     fun updateSettings(transform: (PdfSettings) -> PdfSettings) {
         val old = _settings.value
         val new = _settings.updateAndGet(transform)
-        if (new != old) savedStateHandle[KEY_SETTINGS] = PdfSettingsCodec.encode(new)
+        if (new == old) return
+        hasSessionSettings = true
+        savedStateHandle[KEY_SETTINGS] = PdfSettingsCodec.encode(new)
+        if (SettingsValidator.validate(new).isEmpty()) pdfSettingsToSave.value = new
+    }
+
+    /** Sets the export mode; it is also saved for the next session. */
+    fun updateExportMode(mode: ExportMode) {
+        if (mode == _exportMode.value) return
+        hasSessionExportMode = true
+        setExportMode(mode)
+        exportChoiceChanged.trySend(Unit)
+    }
+
+    /** Sets the export quality; it is also saved for the next session. */
+    fun updateQuality(quality: Quality) {
+        if (quality == _quality.value) return
+        hasSessionQuality = true
+        setQuality(quality)
+        exportChoiceChanged.trySend(Unit)
+    }
+
+    private fun setExportMode(mode: ExportMode) {
+        _exportMode.value = mode
+        savedStateHandle[KEY_EXPORT_MODE] = mode.name
+    }
+
+    private fun setQuality(quality: Quality) {
+        _quality.value = quality
+        savedStateHandle[KEY_QUALITY] = quality.name
     }
 
     /** Makes the pending removal final and deletes its camera temp file, if any. */
@@ -241,6 +350,8 @@ class SessionViewModel(
         const val KEY_IMAGES = "session_images"
         const val KEY_PENDING_CAMERA_URI = "pending_camera_uri"
         const val KEY_SETTINGS = "session_settings"
+        const val KEY_EXPORT_MODE = "session_export_mode"
+        const val KEY_QUALITY = "session_quality"
     }
 }
 

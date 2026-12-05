@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T4.4
+**Task berikutnya:** T5.1
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -11,7 +11,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M1 — Beranda & Impor | ✅ |
 | M2 — Kelola Gambar | ✅ |
 | M3 — Engine PDF | ✅ |
-| M4 — Pengaturan & Pratinjau | 🔄 |
+| M4 — Pengaturan & Pratinjau | ✅ |
 | M5 — Ekspor | ⬜ |
 | M6 — Penyempurnaan UI | ⬜ |
 | M7 — Pengujian Akhir | ⬜ |
@@ -43,7 +43,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T4.1 | Layar Pengaturan (UI & state) | ✅ |
 | T4.2 | Aturan opsi nonaktif & validasi | ✅ |
 | T4.3 | Pratinjau PdfRenderer | ✅ |
-| T4.4 | Simpan pengaturan (DataStore) | ⬜ |
+| T4.4 | Simpan pengaturan (DataStore) | ✅ |
 | T5.1 | ExportOptions & GenerateFileNameUseCase | ⬜ |
 | T5.2 | Layar Ekspor: buat PDF, progres, batal | ⬜ |
 | T5.3 | Simpan satu PDF / ZIP | ⬜ |
@@ -59,6 +59,25 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T4.4 — Simpan pengaturan (DataStore) — ✅ 2026-12-05
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 214 test, 0 gagal (+20, ditambahkan setelah usulan disetujui pengguna): `SettingsRepositoryImplTest` baru (9: `Quality` sesuai spec 01 §3 HIGH 300/90, BALANCED 150/85, SMALL 96/75; `sanitize` untuk default/valid/FitToImage tetap, margin di luar batas/negatif/NaN/∞ → margin default dengan field lain tetap, ukuran kustom di luar batas/NaN/∞ → default utuh, area isi terlalu kecil → default, semua preset kertas × margin tetap) dan `SessionViewModelTest` +11 (muat nilai tersimpan, tidak ada nilai tersimpan, perubahan pengguna sebelum muat selesai tidak tertimpa, pemulihan dari `SavedStateHandle` tanpa muat, nilai mode/kualitas rusak → default, simpan perubahan valid, tidak valid tidak disimpan lalu tersimpan setelah diperbaiki, nilai sama tidak disimpan, perubahan cepat → terakhir menang, pilihan ekspor tersimpan & dipulihkan, pilihan ekspor sama tidak disimpan).
+- **Bug ditemukan test & diperbaiki:** versi awal memakai satu flag untuk mode+kualitas, jadi mengubah kualitas sebelum muat selesai membuang mode tersimpan, dan simpan menulis mode default di atasnya. Kini mode dan kualitas dilacak terpisah, dan penulisan pilihan ekspor menunggu muat awal selesai (`storedLoaded`) serta menulis nilai yang berlaku saat itu.
+- Tidak diuji unit: `SettingsDataStore.read` untuk file kosong/rusak/tipe salah (butuh `Context`); hanya lewat desain kode.
+- Uji manual (emulator API 37): impor 1 gambar → Pengaturan → Lanskap, 4/hal, margin Lebar. Isi `settings.preferences_pb` dicek lewat `run-as`: `LANDSCAPE`, `FOUR`, `WIDE` tersimpan ✅. Tutup paksa (`am force-stop`) → buka lagi → impor gambar baru → Pengaturan menampilkan Lanskap, 4, Lebar ✅. Uji nilai rusak di DataStore tidak dilakukan manual.
+- File baru: `data/local/SettingsDataStore.kt`, `domain/repository/SettingsRepository.kt`, `data/repository/SettingsRepositoryImpl.kt`
+- File diubah: `di/AppContainer.kt`, `ui/SessionViewModel.kt`
+- File diubah untuk test: `data/repository/SettingsRepositoryImpl.kt` (companion `internal` agar `sanitize` bisa diuji; tanpa perubahan perilaku). File test baru: `test/.../data/repository/SettingsRepositoryImplTest.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `domain/model/ExportOptions.kt` (baru): hanya enum `ExportMode` & `Quality`, persis spec 01 §3. Diperlukan karena langkah 1 menyimpan mode & kualitas ekspor, sedangkan modelnya baru dibuat di T5.1. **Disetujui pengguna** sebelum dikerjakan. `data class ExportOptions` (+ `baseName`) menyusul di T5.1.
+  - `di/ViewModelFactory.kt`: meneruskan `settingsRepository` ke `SessionViewModel`.
+  - Test (hanya agar terkompilasi): `ui/FakeSettingsRepository.kt` (baru), `SessionViewModelTest`, `SettingsPreviewTest`, `SettingsViewModelTest`.
+- Catatan:
+  - **Kontrak:** `SettingsRepository.load(): StoredSettings(pdfSettings, exportMode, quality)`, `savePdfSettings`, `saveExportChoice`. Tidak pernah melempar; `IOException` dicatat (`Log.w`) lalu diabaikan. Nama file ekspor tidak disimpan.
+  - **Penyimpanan:** Preferences DataStore `settings`, satu key per field + `format_version`. Versi tidak dikenal/belum ada → default. Pembacaan per field lewat `asMap()` + safe cast: nilai hilang, beda tipe, enum tidak dikenal, atau float non-finit hanya mereset field (atau grup ukuran halaman / margin) itu. File rusak → `ReplaceFileCorruptionHandler` (preferensi kosong). `SettingsRepositoryImpl.sanitize`: margin kustom di luar 0–50 mm → margin default; settings yang masih gagal `SettingsValidator` → `PdfSettings()` utuh.
+  - **`SessionViewModel`:** menerima `SettingsRepository`. Jika `SavedStateHandle` belum punya nilai, memuat nilai tersimpan di `init` (default sampai selesai dimuat; hasil muat tidak menimpa nilai yang sudah diubah pengguna / dipulihkan dari process death — flag `hasSessionSettings`/`hasSessionExportChoice`). Pengaturan valid disimpan tiap berubah lewat `MutableStateFlow` + satu collector (nilai terakhir menang, urutan tulis terjaga); nilai tidak valid (mis. sedang mengetik) tidak disimpan. Tambah `exportMode`/`quality` (`StateFlow`) + `updateExportMode`/`updateQuality`, juga di `SavedStateHandle`. T5.2 memakai ini.
+  - **Batas yang diketahui:** pengaturan tersimpan dimuat asinkron, jadi pada pembukaan Pengaturan yang sangat cepat setelah proses baru, nilai default bisa tampil sekejap sebelum nilai tersimpan; dalam praktik muat selesai lama sebelum pengguna mencapai layar Pengaturan (impor gambar dulu).
 
 ### T4.3 — Pratinjau PdfRenderer — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
@@ -529,6 +548,7 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
+- ✅ **Unit test untuk T4.4** — disetujui & dikerjakan 2026-12-05 di T4.4. Usulan asli: `SettingsRepositoryImpl.sanitize` (margin di luar batas, settings tidak valid → default) dan `SessionViewModel` dengan `FakeSettingsRepository`: sesi baru memakai nilai tersimpan, nilai yang sudah diubah pengguna tidak ditimpa hasil muat, perubahan valid disimpan, nilai tidak valid tidak disimpan, nilai terakhir menang saat berubah cepat, `exportMode`/`quality` dipulihkan dari `SavedStateHandle`. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test pratinjau (dari T4.3)** — disetujui & dikerjakan 2026-12-05 di T4.3 (`SettingsPreviewTest`). Usulan asli: `SettingsViewModelTest` dengan `PdfRepository` palsu + waktu virtual: debounce (perubahan cepat → satu generate), settings tidak valid tidak memicu generate, koreksi halaman saat jumlah halaman berkurang, navigasi ‹ › di batas, pemetaan error. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test untuk T4.1** — disetujui & dikerjakan 2026-12-05 di T4.1 (`SettingsViewModelTest`, test codec di `SessionViewModelTest`).
 - ✅ **Tata letak lanskap Pengaturan (dari T4.1)** — disetujui 2026-12-05, dimasukkan ke T6.3 langkah 5 (`milestones/M6-polish.md`).

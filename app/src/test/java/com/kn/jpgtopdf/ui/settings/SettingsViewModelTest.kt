@@ -20,6 +20,7 @@ import com.kn.jpgtopdf.domain.repository.PreviewPage
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.GeneratePreviewUseCase
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import com.kn.jpgtopdf.ui.FakeSettingsRepository
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -73,7 +74,7 @@ class SettingsViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         savedLocale = Locale.getDefault()
-        session = SessionViewModel(SavedStateHandle(), LoadImagesUseCase(NoImages), NoTempFiles)
+        session = SessionViewModel(SavedStateHandle(), LoadImagesUseCase(NoImages), NoTempFiles, FakeSettingsRepository())
         vm = SettingsViewModel(session, GeneratePreviewUseCase(NoPdf))
     }
 

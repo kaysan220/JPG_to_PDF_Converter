@@ -5,13 +5,16 @@ import com.kn.jpgtopdf.core.DefaultDispatcherProvider
 import com.kn.jpgtopdf.core.DispatcherProvider
 import com.kn.jpgtopdf.data.image.BitmapDecoder
 import com.kn.jpgtopdf.data.image.ImageMetadataReader
+import com.kn.jpgtopdf.data.local.SettingsDataStore
 import com.kn.jpgtopdf.data.pdf.PdfGenerator
 import com.kn.jpgtopdf.data.pdf.PdfPreviewRenderer
 import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
 import com.kn.jpgtopdf.data.repository.PdfRepositoryImpl
+import com.kn.jpgtopdf.data.repository.SettingsRepositoryImpl
 import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.PdfRepository
+import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.CalculatePageLayoutUseCase
 
@@ -53,5 +56,9 @@ class AppContainer(context: Context) {
             tempFileManager = tempFileManager,
             dispatchers = dispatchers
         )
+    }
+
+    val settingsRepository: SettingsRepository by lazy {
+        SettingsRepositoryImpl(SettingsDataStore(appContext))
     }
 }
