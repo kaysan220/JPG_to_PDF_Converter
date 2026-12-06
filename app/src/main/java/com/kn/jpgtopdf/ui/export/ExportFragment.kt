@@ -59,6 +59,11 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         ActivityResultContracts.CreateDocument(SaveExportUseCase.MIME_ZIP)
     ) { uri -> viewModel.onSaveTargetChosen(uri?.toString()) }
 
+    // One-time write access is enough: the files are written right away, nothing is kept.
+    private val openFolder = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri -> viewModel.onFolderChosen(uri?.toString()) }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentExportBinding.bind(view)
@@ -95,12 +100,23 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
                     showMessage(R.string.export_save_no_picker)
                 }
             }
+            ExportEvent.OpenFolder -> try {
+                openFolder.launch(null)
+            } catch (_: ActivityNotFoundException) {
+                showMessage(R.string.export_save_no_picker)
+            }
             ExportEvent.Saved -> showMessage(R.string.export_saved)
             ExportEvent.SaveFailed -> showMessage(R.string.export_save_failed)
+            is ExportEvent.FolderSaved -> showMessage(
+                if (event.failed == 0) getString(R.string.export_folder_saved, event.saved)
+                else getString(R.string.export_folder_partial, event.saved, event.failed)
+            )
         }
     }
 
-    private fun showMessage(@StringRes message: Int) {
+    private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
+
+    private fun showMessage(message: String) {
         Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG)
             .setAnchorView(binding.buttonGenerate.takeIf { it.isVisible })
             .show()
@@ -133,7 +149,16 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
             binding.buttonSave.isVisible = state.canSave
             binding.buttonSave.isEnabled = !state.isSaving
-            binding.buttonSave.setText(if (state.isSaving) R.string.export_saving else R.string.action_save)
+            val progress = state.saveProgress
+            binding.buttonSave.text = when {
+                progress == null -> getString(R.string.action_save)
+                progress.total > 1 -> getString(
+                    R.string.export_saving_progress,
+                    (progress.finished + 1).coerceAtMost(progress.total),
+                    progress.total
+                )
+                else -> getString(R.string.export_saving)
+            }
         } finally {
             isRendering = false
         }

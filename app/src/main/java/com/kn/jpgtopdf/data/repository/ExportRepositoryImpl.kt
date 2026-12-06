@@ -1,5 +1,6 @@
 package com.kn.jpgtopdf.data.repository
 
+import android.net.Uri
 import androidx.core.net.toUri
 import com.kn.jpgtopdf.core.DispatcherProvider
 import com.kn.jpgtopdf.data.storage.DocumentSaver
@@ -8,6 +9,7 @@ import com.kn.jpgtopdf.data.storage.ZipWriter
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportResult
 import com.kn.jpgtopdf.domain.repository.ExportRepository
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -47,28 +49,44 @@ class ExportRepositoryImpl(
 
     override suspend fun copyToDocument(fileName: String, targetUri: String): Boolean =
         withContext(dispatchers.io) {
-            val target = targetUri.toUri()
-            var completed = false
-            try {
-                val source = tempFileManager.exportFile(fileName)?.takeIf { it.isFile }
-                if (source != null) {
-                    documentSaver.copy(source, target) { ensureActive() }
-                    completed = true
-                }
-                completed
-            } catch (_: IOException) {
-                false
-            } catch (_: SecurityException) {
-                // Permission for the document was revoked.
-                false
-            } catch (_: IllegalArgumentException) {
-                // Not a URI this resolver understands.
-                false
-            } finally {
-                // Also runs on cancellation: do not leave an empty or truncated document.
-                if (!completed) documentSaver.deleteQuietly(target)
-            }
+            copyInto(fileName) { targetUri.toUri() }
         }
+
+    override suspend fun copyToFolder(fileName: String, treeUri: String, mimeType: String): Boolean =
+        withContext(dispatchers.io) {
+            // Check the source first, so a missing cache file does not leave an empty document.
+            if (tempFileManager.exportFile(fileName)?.isFile != true) return@withContext false
+            copyInto(fileName) { documentSaver.createInTree(treeUri.toUri(), mimeType, fileName) }
+        }
+
+    /**
+     * Copies `cache/export/<fileName>` into the document returned by [openTarget] (null = cannot be
+     * created). Any failure, or cancellation, deletes that document so no empty or truncated file
+     * is left behind.
+     */
+    private suspend fun copyInto(fileName: String, openTarget: () -> Uri?): Boolean {
+        var target: Uri? = null
+        var completed = false
+        try {
+            target = openTarget() ?: return false
+            val source = tempFileManager.exportFile(fileName)?.takeIf { it.isFile } ?: return false
+            val context = currentCoroutineContext()
+            documentSaver.copy(source, target) { context.ensureActive() }
+            completed = true
+            return true
+        } catch (_: IOException) {
+            return false
+        } catch (_: SecurityException) {
+            // Permission for the document or folder was revoked.
+            return false
+        } catch (_: IllegalArgumentException) {
+            // Not a URI this resolver understands.
+            return false
+        } finally {
+            // Also runs on cancellation.
+            if (!completed) target?.let(documentSaver::deleteQuietly)
+        }
+    }
 
     private fun cannotCreate() = ExportResult.Failure(ExportError.WRITE_FAILED, "Cannot create output file")
 

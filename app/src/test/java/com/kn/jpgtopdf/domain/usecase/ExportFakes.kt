@@ -46,6 +46,18 @@ class FakeExportRepository : ExportRepository {
         return !failCopy && fileName in files
     }
 
+    /** (fileName, treeUri, mimeType) of every folder copy request. */
+    val folderCalls = mutableListOf<Triple<String, String, String>>()
+
+    /** File names whose folder copy fails. */
+    val failFolderFiles = mutableSetOf<String>()
+
+    override suspend fun copyToFolder(fileName: String, treeUri: String, mimeType: String): Boolean {
+        folderCalls += Triple(fileName, treeUri, mimeType)
+        if (copyMillis > 0) delay(copyMillis)
+        return fileName !in failFolderFiles && fileName in files
+    }
+
     companion object {
         const val ZIP_BYTES = 500L
     }

@@ -49,18 +49,26 @@ sealed interface ExportPhase {
     data object Cancelled : ExportPhase
 }
 
+/**
+ * Progress of a save. [total] is the number of files being written: 1 for one document, the PDF
+ * count when saving into a folder. [finished] files are done.
+ */
+data class SaveProgress(val finished: Int, val total: Int)
+
 data class ExportUiState(
     val mode: ExportMode,
     val quality: Quality,
     /** Text of the file name field (without extension). */
     val name: String,
     val phase: ExportPhase,
-    /** True while the result is being copied to the chosen document. */
-    val isSaving: Boolean = false,
-    /** **Simpan** is shown: the result can be saved as one document (SINGLE_PDF or ZIP). */
+    /** Non-null while the result is being copied to the chosen document or folder. */
+    val saveProgress: SaveProgress? = null,
+    /** **Simpan** is shown: the result can be saved (one document, or a folder in folder mode). */
     val canSave: Boolean = false
 ) {
     val isGenerating: Boolean get() = phase is ExportPhase.Generating
+
+    val isSaving: Boolean get() = saveProgress != null
 
     /** Mode, quality and name can change unless files are being created or saved. */
     val optionsEnabled: Boolean get() = !isGenerating && !isSaving
@@ -71,9 +79,15 @@ sealed interface ExportEvent {
     /** Open the system "create document" picker for [fileName] of type [mimeType]. */
     data class CreateDocument(val fileName: String, val mimeType: String) : ExportEvent
 
+    /** Open the system folder picker (SEPARATE_TO_FOLDER). */
+    data object OpenFolder : ExportEvent
+
     data object Saved : ExportEvent
 
     data object SaveFailed : ExportEvent
+
+    /** Saving into a folder finished; at least one file was written ([saved] > 0). */
+    data class FolderSaved(val saved: Int, val failed: Int) : ExportEvent
 }
 
 /**
@@ -100,7 +114,7 @@ class ExportViewModel(
 
     private val name = MutableStateFlow(savedStateHandle.get<String>(KEY_NAME) ?: autoName)
     private val phase = MutableStateFlow<ExportPhase>(ExportPhase.Idle)
-    private val saving = MutableStateFlow(false)
+    private val saving = MutableStateFlow<SaveProgress?>(null)
     private var job: Job? = null
 
     private val _events = Channel<ExportEvent>(Channel.BUFFERED)
@@ -119,14 +133,17 @@ class ExportViewModel(
         quality: Quality,
         name: String,
         phase: ExportPhase,
-        isSaving: Boolean
+        saveProgress: SaveProgress?
     ) = ExportUiState(
         mode = mode,
         quality = quality,
         name = name,
         phase = phase,
-        isSaving = isSaving,
-        canSave = phase is ExportPhase.Done && saveExport.documentFor(mode, phase.filePaths) != null
+        saveProgress = saveProgress,
+        canSave = phase is ExportPhase.Done && (
+            saveExport.documentFor(mode, phase.filePaths) != null ||
+                saveExport.folderFilesFor(mode, phase.filePaths) != null
+            )
     )
 
     fun onModeSelected(mode: ExportMode) {
@@ -183,11 +200,17 @@ class ExportViewModel(
         if (state.value.isGenerating) job?.cancel()
     }
 
-    /** **Simpan**: asks the screen to open the picker with the suggested name and type. */
+    /**
+     * **Simpan**: asks the screen to open the document picker with the suggested name and type, or
+     * the folder picker in folder mode.
+     */
     fun onSaveClicked() {
-        val document = currentDocument() ?: return
         if (state.value.isSaving) return
-        _events.trySend(ExportEvent.CreateDocument(document.fileName, document.mimeType))
+        val document = currentDocument()
+        when {
+            document != null -> _events.trySend(ExportEvent.CreateDocument(document.fileName, document.mimeType))
+            currentFolderFiles() != null -> _events.trySend(ExportEvent.OpenFolder)
+        }
     }
 
     /**
@@ -197,13 +220,37 @@ class ExportViewModel(
     fun onSaveTargetChosen(uri: String?) {
         if (uri == null || state.value.isSaving) return
         val document = currentDocument() ?: return
-        saving.value = true
+        saving.value = SaveProgress(finished = 0, total = 1)
         viewModelScope.launch {
             try {
                 val saved = saveExport(document, uri)
                 _events.trySend(if (saved) ExportEvent.Saved else ExportEvent.SaveFailed)
             } finally {
-                saving.value = false
+                saving.value = null
+            }
+        }
+    }
+
+    /**
+     * The folder picker returned [treeUri] (null if the user backed out). Writes every PDF there,
+     * continuing past failures, then reports [ExportEvent.FolderSaved] (with the failure count), or
+     * [ExportEvent.SaveFailed] if no file could be written. Ignored if the result is gone meanwhile.
+     */
+    fun onFolderChosen(treeUri: String?) {
+        if (treeUri == null || state.value.isSaving) return
+        val files = currentFolderFiles() ?: return
+        saving.value = SaveProgress(finished = 0, total = files.size)
+        viewModelScope.launch {
+            try {
+                val result = saveExport.saveToFolder(files, treeUri) { finished, total ->
+                    saving.value = SaveProgress(finished, total)
+                }
+                _events.trySend(
+                    if (result.saved > 0) ExportEvent.FolderSaved(result.saved, result.failed)
+                    else ExportEvent.SaveFailed
+                )
+            } finally {
+                saving.value = null
             }
         }
     }
@@ -212,6 +259,12 @@ class ExportViewModel(
     private fun currentDocument(): SaveExportUseCase.Document? {
         val done = phase.value as? ExportPhase.Done ?: return null
         return saveExport.documentFor(session.exportMode.value, done.filePaths)
+    }
+
+    /** The PDFs of the current result to save into a folder, or null outside folder mode. */
+    private fun currentFolderFiles(): List<SaveExportUseCase.Document>? {
+        val done = phase.value as? ExportPhase.Done ?: return null
+        return saveExport.folderFilesFor(session.exportMode.value, done.filePaths)
     }
 
     /** Drops a finished, failed or cancelled result after an option changed. */

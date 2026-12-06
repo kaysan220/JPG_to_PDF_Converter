@@ -334,20 +334,107 @@ class ExportViewModelTest {
     // --- save ---
 
     @Test
-    fun save_notAvailableBeforeAResultOrInFolderMode() {
+    fun save_notAvailableBeforeAResult() {
         val events = collectEvents()
         assertFalse(state.canSave)
         vm.onSaveClicked()
         vm.onSaveTargetChosen("content://docs/1")
+        vm.onFolderChosen("content://tree/1")
         assertTrue(events.isEmpty())
         assertTrue(disk.copyCalls.isEmpty())
+        assertTrue(disk.folderCalls.isEmpty())
+    }
 
+    // --- save to folder ---
+
+    private fun generateFolder() {
         vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
+        vm.onNameChanged("Laporan")
         vm.onGenerateClicked()
+    }
+
+    private val folderNames = listOf("Laporan_001.pdf", "Laporan_002.pdf", "Laporan_003.pdf")
+
+    @Test
+    fun folder_saveOpensFolderPicker() {
+        val events = collectEvents()
+        generateFolder()
         assertTrue(phase is ExportPhase.Done)
-        assertFalse(state.canSave)
+        assertTrue(state.canSave)
         vm.onSaveClicked()
-        assertTrue(events.isEmpty())
+        assertEquals(listOf<ExportEvent>(ExportEvent.OpenFolder), events)
+        // A document chosen for some other reason is not used in folder mode.
+        vm.onSaveTargetChosen("content://docs/1")
+        assertTrue(disk.copyCalls.isEmpty())
+    }
+
+    @Test
+    fun folder_chosen_writesEveryFileAndReportsSuccess() {
+        val events = collectEvents()
+        generateFolder()
+        vm.onFolderChosen("content://tree/1")
+        assertEquals(folderNames.map { Triple(it, "content://tree/1", "application/pdf") }, disk.folderCalls)
+        assertEquals(listOf<ExportEvent>(ExportEvent.FolderSaved(saved = 3, failed = 0)), events)
+        assertFalse(state.isSaving)
+        assertTrue(phase is ExportPhase.Done)
+    }
+
+    @Test
+    fun folder_someFail_othersContinueAndFailuresAreCounted() {
+        val events = collectEvents()
+        disk.failFolderFiles += "Laporan_002.pdf"
+        generateFolder()
+        vm.onFolderChosen("content://tree/1")
+        assertEquals(3, disk.folderCalls.size)
+        assertEquals(listOf<ExportEvent>(ExportEvent.FolderSaved(saved = 2, failed = 1)), events)
+    }
+
+    @Test
+    fun folder_allFail_reportsSaveFailed() {
+        val events = collectEvents()
+        disk.failFolderFiles += folderNames
+        generateFolder()
+        vm.onFolderChosen("content://tree/1")
+        assertEquals(listOf<ExportEvent>(ExportEvent.SaveFailed), events)
+    }
+
+    @Test
+    fun folder_progressIsShownAndOptionsBlockedWhileSaving() {
+        val events = collectEvents()
+        disk.copyMillis = 1_000
+        generateFolder()
+        vm.onFolderChosen("content://tree/1")
+        assertEquals(SaveProgress(0, 3), state.saveProgress)
+        assertFalse(state.optionsEnabled)
+
+        scheduler.advanceTimeBy(1_500)
+        assertEquals(SaveProgress(1, 3), state.saveProgress)
+        vm.onFolderChosen("content://tree/2")
+        vm.onSaveClicked()
+        vm.onModeSelected(ExportMode.SINGLE_PDF)
+        assertEquals(ExportMode.SEPARATE_TO_FOLDER, state.mode)
+
+        scheduler.advanceUntilIdle()
+        assertEquals(null, state.saveProgress)
+        assertTrue(state.optionsEnabled)
+        assertTrue(disk.folderCalls.all { it.second == "content://tree/1" })
+        assertEquals(listOf<ExportEvent>(ExportEvent.FolderSaved(3, 0)), events)
+    }
+
+    @Test
+    fun folder_pickerDismissedOrResultDiscarded_doesNothing() {
+        generateFolder()
+        vm.onFolderChosen(null)
+        vm.onQualitySelected(Quality.SMALL)
+        vm.onFolderChosen("content://tree/1")
+        assertTrue(disk.folderCalls.isEmpty())
+    }
+
+    @Test
+    fun singleMode_ignoresFolderResult() {
+        vm.onGenerateClicked()
+        vm.onFolderChosen("content://tree/1")
+        assertTrue(disk.folderCalls.isEmpty())
     }
 
     @Test

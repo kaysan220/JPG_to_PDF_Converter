@@ -66,7 +66,7 @@ class AppContainer(context: Context) {
         ExportRepositoryImpl(
             tempFileManager = tempFileManager,
             zipWriter = ZipWriter(),
-            documentSaver = DocumentSaver(appContext.contentResolver),
+            documentSaver = DocumentSaver(appContext),
             dispatchers = dispatchers
         )
     }

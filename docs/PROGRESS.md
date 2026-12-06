@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T5.4
+**Task berikutnya:** T5.5
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -47,7 +47,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T5.1 | ExportOptions & GenerateFileNameUseCase | ✅ |
 | T5.2 | Layar Ekspor: buat PDF, progres, batal | ✅ |
 | T5.3 | Simpan satu PDF / ZIP | ✅ |
-| T5.4 | Simpan ke folder | ⬜ |
+| T5.4 | Simpan ke folder | ✅ |
 | T5.5 | Bagikan | ⬜ |
 | T5.6 | Mulai Baru & bersihkan cache | ⬜ |
 | T6.1 | Empty/loading/error state | ⬜ |
@@ -59,6 +59,25 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T5.4 — Simpan ke folder — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 302 test, 0 gagal (+12). `SaveExportUseCaseTest` (+5): `folderFilesFor` mode FOLDER → semua PDF berurutan (pemisah `/` dan `\`); mode lain / 0 file / nama kosong → null; `saveToFolder` menulis semua file dengan progres (0/3, 1/3, 2/3, 3/3); satu file gagal tidak menghentikan yang lain (2 tersimpan, 1 gagal); semua gagal → 0 tersimpan. `ExportViewModelTest` (+7, 1 test lama diganti): Simpan di mode FOLDER → event `OpenFolder`; folder dipilih → semua file disalin + `FolderSaved(3, 0)`; sebagian gagal → `FolderSaved(2, 1)`; semua gagal → `SaveFailed`; progres `SaveProgress` naik per file, opsi & simpan kedua diabaikan selama menyimpan; picker ditutup / hasil dibuang → tidak apa-apa; mode SINGLE_PDF mengabaikan URI folder.
+- Uji manual (emulator API 37, 3 gambar valid, mode **Satu PDF per gambar (folder)**, kualitas Tinggi): Buat PDF → kartu hasil "File: 3" dengan tombol **Simpan** → picker folder sistem terbuka → pilih `Documents` → USE THIS FOLDER → ALLOW → Snackbar "3 file berhasil disimpan ke folder." ✅. `/sdcard/Documents/` berisi `JPG to PDF-20261206-071017_001.pdf`, `_002.pdf`, `_003.pdf` (31.717 / 100.238 / 135.444 B); md5 ketiganya sama dengan file di `cache/export/` ✅. `logcat -b crash` tanpa entri aplikasi ✅.
+- **Belum diuji manual:** jalur sebagian gagal / semua gagal (sulit dipicu di emulator; dicakup unit test), teks progres "Menyimpan 2 dari 3…" (3 file kecil selesai seketika; dicakup unit test `folder_progressIsShownAndOptionsBlockedWhileSaving`), dan penyedia cloud.
+- File diubah (daftar "File"): `data/storage/DocumentSaver.kt` (`createInTree` via `DocumentFile.fromTreeUri(...).createFile`; konstruktor kini menerima `Context`), `data/repository/ExportRepositoryImpl.kt` (`copyToFolder`; logika salin + hapus-jika-gagal dipakai bersama dengan `copyToDocument`), `ui/export/ExportViewModel.kt`, `ui/export/ExportFragment.kt`
+- File diubah di luar daftar "File" (alasan teknis):
+  - `domain/repository/ExportRepository.kt`: kontrak `copyToFolder` (repository diakses lewat interface domain).
+  - `domain/usecase/SaveExportUseCase.kt`: `folderFilesFor` + `saveToFolder` (lanjut saat gagal, hitung gagal) — business logic tidak boleh di ViewModel (aturan 5).
+  - `di/AppContainer.kt`: `DocumentSaver(appContext)` karena `DocumentFile.fromTreeUri` butuh `Context`.
+  - `res/values/strings.xml`: `export_saving_progress`, `export_folder_saved`, `export_folder_partial`.
+  - Test: `ExportFakes.kt` (`copyToFolder` di fake), `SaveExportUseCaseTest.kt`, `ExportViewModelTest.kt` (`save_notAvailableBeforeAResultOrInFolderMode` → `save_notAvailableBeforeAResult`, karena mode FOLDER kini bisa disimpan).
+- Catatan:
+  - **Alur:** Simpan (mode FOLDER) → event `OpenFolder` → launcher `OpenDocumentTree` → `onFolderChosen(treeUri)` → `SaveExportUseCase.saveToFolder` → per file `ExportRepository.copyToFolder` → `DocumentSaver.createInTree` + `copy`. Akses folder sekali pakai (tanpa `takePersistableUriPermission`).
+  - **Nama:** `createFile("application/pdf", "<nama>_001.pdf")` dengan ekstensi; ExternalStorageProvider tidak menggandakan `.pdf`, dan penyedia lain tetap mendapat nama berekstensi. Jika nama sudah ada, penyedia memberi nama unik (mis. `… (1).pdf`).
+  - **Gagal:** file yang gagal/terpotong dihapus (best effort), file berikutnya tetap dicoba. Pesan: semua berhasil → "N file berhasil disimpan ke folder."; sebagian → "N file disimpan, M gagal. …"; semua gagal → pesan gagal simpan yang sudah ada.
+  - **State:** `ExportUiState.isSaving: Boolean` diganti `saveProgress: SaveProgress?` (`isSaving` kini properti turunan). Tombol menampilkan "Menyimpan X dari N…" saat folder berisi >1 file, "Menyimpan…" untuk satu dokumen.
+  - Meninggalkan layar saat menyimpan membatalkan salinan file yang sedang berjalan (dihapus); file yang sudah selesai tetap ada di folder.
 
 ### T5.3 — Simpan satu PDF / ZIP — ✅ 2026-12-05
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

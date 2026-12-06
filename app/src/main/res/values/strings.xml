@@ -138,4 +138,7 @@
     <string name="export_saved">File berhasil disimpan.</string>
     <string name="export_save_failed">Gagal menyimpan file. Pilih lokasi lain lalu coba lagi.</string>
     <string name="export_save_no_picker">Tidak ada aplikasi untuk memilih lokasi penyimpanan.</string>
+    <string name="export_saving_progress">Menyimpan %1$d dari %2$d…</string>
+    <string name="export_folder_saved">%1$d file berhasil disimpan ke folder.</string>
+    <string name="export_folder_partial">%1$d file disimpan, %2$d gagal. Coba simpan lagi ke folder lain.</string>
 </resources>

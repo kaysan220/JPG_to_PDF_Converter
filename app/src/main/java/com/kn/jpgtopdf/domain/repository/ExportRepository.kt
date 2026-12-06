@@ -34,4 +34,15 @@ interface ExportRepository {
      *   as a `CancellationException` (after the same cleanup).
      */
     suspend fun copyToDocument(fileName: String, targetUri: String): Boolean
+
+    /**
+     * Creates a new document named [fileName] of type [mimeType] in the folder [treeUri] (a
+     * `content://` tree URI from the system folder picker, as a string) and copies
+     * `cache/export/<fileName>` into it. The provider may rename it if the name is taken.
+     *
+     * @return true when every byte was written. On failure the new document is deleted if the
+     *   provider allows it. Cancellation is propagated as a `CancellationException` (after the same
+     *   cleanup).
+     */
+    suspend fun copyToFolder(fileName: String, treeUri: String, mimeType: String): Boolean
 }
