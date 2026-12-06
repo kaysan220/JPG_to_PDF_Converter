@@ -37,7 +37,8 @@ object ViewModelFactory : ViewModelProvider.Factory {
                 savedStateHandle = createSavedStateHandle(),
                 loadImages = LoadImagesUseCase(appContainer().imageRepository),
                 tempFiles = appContainer().tempFileRepository,
-                settingsRepository = appContainer().settingsRepository
+                settingsRepository = appContainer().settingsRepository,
+                draftRepository = appContainer().draftRepository
             )
         }
         initializer {

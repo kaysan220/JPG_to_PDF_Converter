@@ -3,6 +3,7 @@ package com.kn.jpgtopdf.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kn.jpgtopdf.domain.model.Draft
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
@@ -16,6 +17,8 @@ import com.kn.jpgtopdf.domain.model.PaperType
 import com.kn.jpgtopdf.domain.model.PdfSettings
 import com.kn.jpgtopdf.domain.model.Quality
 import com.kn.jpgtopdf.domain.model.SettingsValidator
+import com.kn.jpgtopdf.domain.repository.DraftRepository
+import com.kn.jpgtopdf.domain.repository.NoDraftRepository
 import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
@@ -55,6 +58,12 @@ sealed interface SessionEvent {
      * dismissed any other way → `confirmRemove(id)`.
      */
     data class ImageRemoved(val id: String) : SessionEvent
+
+    /** [SessionViewModel.saveDraft] succeeded; the session is empty now: go back to Beranda. */
+    data object DraftSaved : SessionEvent
+
+    /** [SessionViewModel.saveDraft] failed; the session is unchanged. */
+    data object DraftSaveFailed : SessionEvent
 }
 
 /**
@@ -74,6 +83,7 @@ class SessionViewModel(
     private val loadImages: LoadImagesUseCase,
     private val tempFiles: TempFileRepository,
     private val settingsRepository: SettingsRepository,
+    private val draftRepository: DraftRepository = NoDraftRepository,
     // Stateless and dependency-free, so a default instance is enough.
     private val sortImages: SortImagesUseCase = SortImagesUseCase()
 ) : ViewModel() {
@@ -141,6 +151,7 @@ class SessionViewModel(
     private var activeLoads = 0
     private var addedWhileLoading = 0
     private var isPreparingCamera = false
+    private var isSavingDraft = false
 
     // Bumped by startNew; imports started before it are dropped when they finish.
     // Main thread only.
@@ -400,6 +411,54 @@ class SessionViewModel(
         savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)
         updateImages { emptyList() }
         clearTempFiles()
+    }
+
+    /**
+     * **Ya (hapus)** in the leave dialog of Kelola: the project is thrown away. Same as
+     * [startNew]; a saved draft is not touched.
+     */
+    fun discardProject() = startNew()
+
+    /**
+     * **Simpan draft** (leaving Kelola): saves the valid images with their order and rotation,
+     * and the PDF settings, as the single draft (replacing the old one). Camera photos are
+     * copied to permanent storage first. On success the session is emptied like [startNew] and
+     * [SessionEvent.DraftSaved] is emitted; on failure nothing changes and
+     * [SessionEvent.DraftSaveFailed] is emitted. Does nothing without a valid image.
+     */
+    fun saveDraft() {
+        val images = _state.value.images.filter { it.isValid }
+        if (images.isEmpty() || isSavingDraft) return
+        isSavingDraft = true
+        val settings = _settings.value
+        viewModelScope.launch {
+            // Copies made by this call only: the only ones to remove if it fails.
+            val copies = mutableListOf<String>()
+            try {
+                val stored = images.map { image ->
+                    if (!image.isTempFile) return@map image
+                    val uri = tempFiles.copyToDraft(image.uri)
+                    if (uri == null) {
+                        copies.forEach { tempFiles.deleteFile(it) }
+                        _events.trySend(SessionEvent.DraftSaveFailed)
+                        return@launch
+                    }
+                    if (uri != image.uri) copies += uri
+                    image.copy(uri = uri)
+                }
+                if (!draftRepository.save(Draft(stored, settings))) {
+                    copies.forEach { tempFiles.deleteFile(it) }
+                    _events.trySend(SessionEvent.DraftSaveFailed)
+                    return@launch
+                }
+                // Photos of the replaced draft that this one no longer uses.
+                tempFiles.deleteDraftPhotosExcept(stored.filter { it.isTempFile }.map { it.uri }.toSet())
+                startNew()
+                _events.trySend(SessionEvent.DraftSaved)
+            } finally {
+                isSavingDraft = false
+            }
+        }
     }
 
     private fun clearTempFiles() {

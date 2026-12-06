@@ -51,6 +51,7 @@ Langkah:
 1. Ganti teks tombol `button_continue` dari "Lanjutkan (n gambar)" menjadi "Draft (n foto)"; string dengan plural/format `n`.
 2. Tombol tampil hanya jika ada draft (jumlah foto > 0), baik draft tersimpan maupun sesi yang sedang berjalan.
 3. Ketuk → draft dimuat ke sesi (URI dicek ulang seperti T6.2) lalu navigasi ke Kelola.
+4. (Disetujui 2026-12-06, dari T8.2) `openDraft()` menandai sesi berasal dari draft; jika sesi itu dibuang dengan "Ya (hapus)" (`discardProject()`), draft tersimpan **dan** foto draft-nya ikut dihapus. Sesi yang tidak berasal dari draft: "Ya" tidak menyentuh draft tersimpan. Tanda ini ikut `SavedStateHandle`.
 
 **Selesai jika:** build sukses; tidak ada teks "Lanjutkan" tersisa; tombol hilang saat tidak ada draft; jumlah benar setelah proses dimatikan lalu aplikasi dibuka lagi.
 **Test:** unit — `SessionViewModelTest`: `draftCount` dari `FakeDraftRepository` (0, n, berubah setelah simpan/buang). Manual: simpan draft 3 foto → matikan proses → buka → "Draft (3 foto)" → ketuk → 3 foto di Kelola.

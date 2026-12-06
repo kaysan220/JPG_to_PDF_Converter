@@ -42,6 +42,12 @@
     <string name="sort_date_desc">Tanggal terbaru</string>
     <string name="manage_item_invalid">Tidak bisa dibaca</string>
     <string name="manage_item_invalid_description">Gambar %1$d, tidak bisa dibaca</string>
+    <string name="leave_title">Tinggalkan dan buang proyek?</string>
+    <string name="leave_message">Gambar di daftar akan dihapus. Pilih Simpan draft untuk melanjutkannya nanti.</string>
+    <string name="leave_yes">Ya (hapus)</string>
+    <string name="leave_no">Tidak (tetap di sini)</string>
+    <string name="leave_save_draft">Simpan draft</string>
+    <string name="draft_save_failed">Draft gagal disimpan. Coba lagi.</string>
     <string name="manage_invalid_info">%1$d gambar tidak bisa dibaca dan akan dilewati</string>
     <string name="restore_unreadable">Sesi dipulihkan. %1$d gambar tidak bisa dibuka lagi dan akan dilewati.</string>
 

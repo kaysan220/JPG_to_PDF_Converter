@@ -37,8 +37,14 @@ class MainActivity : AppCompatActivity() {
         setupActionBarWithNavController(navController, appBarConfiguration)
     }
 
-    override fun onSupportNavigateUp(): Boolean =
-        navController.navigateUp(appBarConfiguration) || super.onSupportNavigateUp()
+    override fun onSupportNavigateUp(): Boolean {
+        // Up on Kelola takes the same path as system Back, so its "leave project?" dialog shows.
+        if (navController.currentDestination?.id == R.id.manageFragment) {
+            onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        return navController.navigateUp(appBarConfiguration) || super.onSupportNavigateUp()
+    }
 
     /**
      * Keeps the toolbar and screen content clear of the status bar, navigation bar, cutout and

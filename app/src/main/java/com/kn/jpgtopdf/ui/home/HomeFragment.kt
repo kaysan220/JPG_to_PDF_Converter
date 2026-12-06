@@ -48,6 +48,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             is SessionEvent.LaunchCamera -> imageSources.launchCamera(event.uri)
                             SessionEvent.CameraFileFailed -> showMessage(R.string.camera_prepare_failed)
                             is SessionEvent.ImageRemoved -> Unit // Only raised on Manage.
+                            SessionEvent.DraftSaved, SessionEvent.DraftSaveFailed -> Unit // Only raised on Manage.
                         }
                     }
                 }

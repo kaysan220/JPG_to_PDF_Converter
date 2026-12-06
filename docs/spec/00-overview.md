@@ -44,10 +44,11 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | F20 | Simpan | SAF |
 | F21 | Bagikan | Share sheet |
 | F22 | Ingat pengaturan | DataStore |
+| F23 | Draft (satu proyek tersimpan: gambar, urutan, rotasi, pengaturan) | File JSON di `filesDir/draft/` (D29, T8.2) |
 
 **Ketahanan (wajib):** validasi gambar, progres & batal, tanpa OOM, pesan error informatif, pembersihan file sementara, pemulihan setelah rotasi layar & process death.
 
-**Di luar ruang lingkup:** editor foto, filter, crop, efek, OCR, watermark, tanda tangan, password PDF, penggabung/editor PDF, cloud, akun, riwayat ekspor, penyimpanan proyek.
+**Di luar ruang lingkup:** editor foto, filter, crop, efek, OCR, watermark, tanda tangan, password PDF, penggabung/editor PDF, cloud, akun, riwayat ekspor, banyak proyek tersimpan (hanya **satu draft**, F23).
 
 **Kandidat nanti:** custom grid, password PDF.
 
@@ -64,7 +65,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | Async | Coroutines + StateFlow |
 | PDF | Penulis PDF minimal buatan sendiri, gambar sebagai JPEG/`DCTDecode` (buat, D26), `PdfRenderer` (pratinjau) |
 | Penyimpanan pengaturan | DataStore Preferences |
-| Database | Tidak ada |
+| Database | Tidak ada. Draft = satu file JSON berversi (`filesDir/draft/draft.json`), tanpa dependency baru (D29) |
 | DI | Manual: `AppContainer` + constructor injection + `ViewModelFactory` |
 | Tema | Dynamic Color API 31+, fallback Light/Dark |
 

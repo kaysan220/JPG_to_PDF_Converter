@@ -99,6 +99,7 @@ Tidak ada izin runtime. Photo Picker, SAF, intent kamera, dan FileProvider tidak
 | Data sesi | Gambar (URI + metadata), urutan, rotasi, pengaturan | `SessionViewModel` + `SavedStateHandle` |
 | Pengaturan tersimpan | Pengaturan PDF & ekspor terakhir | DataStore |
 | File sementara | Kamera, pratinjau, ekspor | `cache/` |
+| Draft | Satu proyek tersimpan: gambar, urutan, rotasi, pengaturan PDF (gambar tak valid dilewati) | `filesDir/draft/draft.json` (JSON berversi, tulis ke `.tmp` lalu rename; rusak/versi asing = tidak ada draft) |
 
 - **Tidak ada Bitmap** di state atau `SavedStateHandle`.
 - `SessionViewModel` di-scope ke nav graph (`navGraphViewModels(R.id.nav_graph)`).
@@ -111,3 +112,4 @@ Tidak ada izin runtime. Photo Picker, SAF, intent kamera, dan FileProvider tidak
 | `cache/camera/` | Foto kamera | Saat gambar dihapus dari sesi, saat Mulai Baru, saat aplikasi dibuka tanpa sesi aktif |
 | `cache/preview/` | 1 PDF pratinjau | Ditimpa setiap pratinjau; dihapus saat Mulai Baru |
 | `cache/export/` | Hasil ekspor | Dikosongkan sebelum ekspor baru & saat Mulai Baru |
+| `filesDir/draft/photos/` | Foto kamera milik draft (disalin dari `cache/camera/` saat **Simpan draft**; URI `…/draft_photos/<nama>` lewat FileProvider) | **Bukan cache**: tidak disentuh pembersihan di atas. Dihapus saat gambarnya dihapus dari sesi, atau saat draft diganti dan foto itu tak dipakai lagi |

@@ -8,6 +8,7 @@ import com.kn.jpgtopdf.data.image.ImageMetadataReader
 import com.kn.jpgtopdf.data.local.SettingsDataStore
 import com.kn.jpgtopdf.data.pdf.PdfGenerator
 import com.kn.jpgtopdf.data.pdf.PdfPreviewRenderer
+import com.kn.jpgtopdf.data.repository.DraftRepositoryImpl
 import com.kn.jpgtopdf.data.repository.ExportRepositoryImpl
 import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
 import com.kn.jpgtopdf.data.repository.PdfRepositoryImpl
@@ -15,12 +16,14 @@ import com.kn.jpgtopdf.data.repository.SettingsRepositoryImpl
 import com.kn.jpgtopdf.data.storage.DocumentSaver
 import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.data.storage.ZipWriter
+import com.kn.jpgtopdf.domain.repository.DraftRepository
 import com.kn.jpgtopdf.domain.repository.ExportRepository
 import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.PdfRepository
 import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.CalculatePageLayoutUseCase
+import java.io.File
 
 /**
  * Manual dependency container (no Hilt, see DECISIONS D19). One instance per process,
@@ -73,5 +76,10 @@ class AppContainer(context: Context) {
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepositoryImpl(SettingsDataStore(appContext))
+    }
+
+    // filesDir/draft/draft.json; its photos are in filesDir/draft/photos (TempFileManager).
+    val draftRepository: DraftRepository by lazy {
+        DraftRepositoryImpl(File(appContext.filesDir, "draft"), dispatchers)
     }
 }

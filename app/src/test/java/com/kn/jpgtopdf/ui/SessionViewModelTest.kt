@@ -1,6 +1,7 @@
 package com.kn.jpgtopdf.ui
 
 import androidx.lifecycle.SavedStateHandle
+import com.kn.jpgtopdf.domain.model.Draft
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
@@ -12,6 +13,7 @@ import com.kn.jpgtopdf.domain.model.PageSize
 import com.kn.jpgtopdf.domain.model.PaperType
 import com.kn.jpgtopdf.domain.model.PdfSettings
 import com.kn.jpgtopdf.domain.model.Quality
+import com.kn.jpgtopdf.domain.repository.DraftRepository
 import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.StoredSettings
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
@@ -80,9 +82,43 @@ class SessionViewModelTest {
         var clearCount = 0
         override suspend fun clearAll() {
             clearCount++
-            files.clear()
+            // Draft photos are not cache.
+            files.keys.removeAll { "/draft_photos/" !in it }
+        }
+
+        var failCopy = false
+
+        override suspend fun copyToDraft(uri: String): String? {
+            if (failCopy || uri !in files) return null
+            if ("/draft_photos/" in uri) return uri
+            val copy = uri.replace("/camera/", "/draft_photos/")
+            files[copy] = files.getValue(uri)
+            return copy
+        }
+
+        override suspend fun deleteDraftPhotosExcept(keep: Set<String>) {
+            files.keys.removeAll { "/draft_photos/" in it && it !in keep }
         }
     }
+
+    private class FakeDraftRepository : DraftRepository {
+        var draft: Draft? = null
+        var failSave = false
+        var clearCount = 0
+
+        override suspend fun load(): Draft? = draft
+        override suspend fun save(draft: Draft): Boolean {
+            if (failSave) return false
+            this.draft = draft
+            return true
+        }
+        override suspend fun clear() {
+            clearCount++
+            draft = null
+        }
+    }
+
+    private val draftRepo = FakeDraftRepository()
 
     private val tempFiles = FakeTempFileRepository()
     private val settingsRepo = FakeSettingsRepository()
@@ -1031,6 +1067,165 @@ class SessionViewModelTest {
         vm.updateQuality(Quality.BALANCED)
         advanceUntilIdle()
         assertTrue(settingsRepo.savedExportChoices.isEmpty())
+    }
+
+    // ---- Draft (T8.2) ----
+
+    private fun draftVm(handle: SavedStateHandle = SavedStateHandle()) =
+        SessionViewModel(handle, useCase, tempFiles, settingsRepo, draftRepo)
+
+    private val cameraUri = "content://app.fileprovider/camera/IMG_a.jpg"
+
+    // Import events from the setup are not what these tests are about.
+    private fun List<SessionEvent>.draftEvents() =
+        filter { it == SessionEvent.DraftSaved || it == SessionEvent.DraftSaveFailed }
+
+    @Test
+    fun saveDraft_savesImagesInOrderWithRotationAndSettings_thenEmptiesSession() = runTest(dispatcher) {
+        val vm = draftVm()
+        advanceUntilIdle()
+        val events = collectEvents(vm)
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        vm.rotateImage(vm.state.value.images[1].id)
+        vm.updateSettings { it.copy(orientation = Orientation.LANDSCAPE) }
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        val draft = draftRepo.draft!!
+        assertEquals(listOf("content://x/1", "content://x/2"), draft.images.map { it.uri })
+        assertEquals(listOf(0, 90), draft.images.map { it.userRotation })
+        assertEquals(Orientation.LANDSCAPE, draft.settings.orientation)
+        assertTrue(vm.state.value.images.isEmpty())
+        assertEquals(listOf<SessionEvent>(SessionEvent.DraftSaved), events.draftEvents())
+    }
+
+    @Test
+    fun saveDraft_copiesCameraPhotosToDraftStorage_andKeepsThemAfterCacheIsCleared() = runTest(dispatcher) {
+        val vm = draftVm()
+        advanceUntilIdle()
+        tempFiles.files[cameraUri] = 500L
+        vm.addImages(listOf(cameraUri), isTemp = true)
+        advanceUntilIdle()
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        val saved = draftRepo.draft!!.images.map { it.uri }
+        assertEquals(listOf("content://app.fileprovider/draft_photos/IMG_a.jpg"), saved)
+        assertTrue(saved[0] in tempFiles.files) // Survived the cache cleanup after saving.
+        assertFalse(cameraUri in tempFiles.files)
+        assertTrue(vm.state.value.images.isEmpty())
+    }
+
+    @Test
+    fun saveDraft_writeFails_keepsSession_removesCopies_andReportsFailure() = runTest(dispatcher) {
+        val vm = draftVm()
+        advanceUntilIdle()
+        val events = collectEvents(vm)
+        tempFiles.files[cameraUri] = 500L
+        vm.addImages(listOf(cameraUri), isTemp = true)
+        advanceUntilIdle()
+        val before = vm.state.value.images
+        draftRepo.failSave = true
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        assertNull(draftRepo.draft)
+        assertEquals(before, vm.state.value.images)
+        assertEquals(setOf(cameraUri), tempFiles.files.keys)
+        assertEquals(listOf<SessionEvent>(SessionEvent.DraftSaveFailed), events.draftEvents())
+
+        // The user can try again.
+        draftRepo.failSave = false
+        vm.saveDraft()
+        advanceUntilIdle()
+        assertEquals(1, draftRepo.draft!!.images.size)
+        assertEquals(SessionEvent.DraftSaved, events.draftEvents().last())
+    }
+
+    @Test
+    fun saveDraft_photoCopyFails_keepsSessionAndOldDraft() = runTest(dispatcher) {
+        val old = Draft(listOf(sampleItem("old", "content://x/old")), PdfSettings())
+        draftRepo.draft = old
+        val vm = draftVm()
+        advanceUntilIdle()
+        val events = collectEvents(vm)
+        tempFiles.files[cameraUri] = 500L
+        vm.addImages(listOf(cameraUri), isTemp = true)
+        advanceUntilIdle()
+        tempFiles.failCopy = true
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        assertEquals(old, draftRepo.draft)
+        assertEquals(1, vm.state.value.images.size)
+        assertEquals(listOf<SessionEvent>(SessionEvent.DraftSaveFailed), events.draftEvents())
+    }
+
+    @Test
+    fun saveDraft_replacesOldDraft_andDeletesItsUnusedPhotos() = runTest(dispatcher) {
+        val oldPhoto = "content://app.fileprovider/draft_photos/IMG_old.jpg"
+        tempFiles.files[oldPhoto] = 300L
+        draftRepo.draft = Draft(listOf(sampleItem("old", oldPhoto).copy(isTempFile = true)), PdfSettings())
+        val vm = draftVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/new"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        assertEquals(listOf("content://x/new"), draftRepo.draft!!.images.map { it.uri })
+        assertFalse(oldPhoto in tempFiles.files)
+    }
+
+    @Test
+    fun saveDraft_skipsInvalidImages_andNeedsAtLeastOneValid() = runTest(dispatcher) {
+        val valid = sampleItem("v", "content://x/ok")
+        val invalid = sampleItem("i", "content://x/bad").copy(isValid = false)
+        val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(listOf(invalid, valid))))
+        val vm = draftVm(handle)
+        advanceUntilIdle()
+
+        vm.saveDraft()
+        advanceUntilIdle()
+        assertEquals(listOf("v"), draftRepo.draft!!.images.map { it.id })
+
+        // Only an unreadable image left: nothing to save, session untouched.
+        draftRepo.draft = null
+        val onlyInvalid = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(listOf(invalid))))
+        val vm2 = draftVm(onlyInvalid)
+        advanceUntilIdle()
+        val events = collectEvents(vm2)
+        vm2.saveDraft()
+        advanceUntilIdle()
+        assertNull(draftRepo.draft)
+        assertEquals(1, vm2.state.value.images.size)
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun discardProject_emptiesSession_clearsTempFiles_andKeepsSavedDraft() = runTest(dispatcher) {
+        val saved = Draft(listOf(sampleItem("old", "content://x/old")), PdfSettings())
+        draftRepo.draft = saved
+        val handle = SavedStateHandle()
+        val vm = draftVm(handle)
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        advanceUntilIdle()
+        val clearsBefore = tempFiles.clearCount
+
+        vm.discardProject()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.images.isEmpty())
+        assertEquals(clearsBefore + 1, tempFiles.clearCount)
+        assertEquals(saved, draftRepo.draft)
+        assertTrue(draftVm(handle).state.value.images.isEmpty())
     }
 
     private companion object {

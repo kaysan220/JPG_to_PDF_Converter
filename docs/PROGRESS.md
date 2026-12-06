@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** M8 (mulai T8.2, urutan di bawah), lalu M7.
+**Task berikutnya:** T8.1 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -17,7 +17,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M4 — Pengaturan & Pratinjau | ✅ |
 | M5 — Ekspor | ✅ |
 | M6 — Penyempurnaan UI | ✅ |
-| M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ⬜ |
+| M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | 🔄 |
 | M7 — Pengujian Akhir | ⬜ |
 
 ## Daftar task
@@ -57,7 +57,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T6.1 | Empty/loading/error state | ✅ |
 | T6.2 | Pemulihan process death | ✅ |
 | T6.3 | Dark mode & konsistensi visual | ✅ |
-| T8.2 | Kelola: dialog tinggalkan proyek + simpan draft | ⬜ |
+| T8.2 | Kelola: dialog tinggalkan proyek + simpan draft | ✅ |
 | T8.1 | Beranda: "Draft (jumlah foto)" | ⬜ |
 | T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ⬜ |
 | T8.4 | Kelola: pratinjau foto dengan hapus & geser | ⬜ |
@@ -77,6 +77,31 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.2 — Kelola: dialog "Tinggalkan dan buang proyek?" + simpan draft — ✅ 2026-12-06
+- Tag `M6` dibuat di `a589434` (T6.3) sebelum task ini.
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 343 test, 0 gagal (+23). `DraftCodecTest` (+9: round-trip semua field/jenis ukuran/pengaturan, `NaN`, karakter khusus, field tak dikenal diabaikan, versi asing → `null`, data rusak/terpotong → `null`), `DraftRepositoryImplTest` (+7: simpan/baca dari instance baru, ganti draft tanpa sisa `.tmp`, gagal tulis menjaga draft lama, folder tak bisa dibuat, file rusak → tanpa draft, `clear`), `SessionViewModelTest` (+7: `saveDraft` urutan/rotasi/pengaturan lalu sesi kosong, foto kamera disalin & selamat dari pembersihan cache, gagal tulis → sesi utuh + salinan dihapus + bisa coba lagi, gagal salin → draft lama utuh, foto draft lama yang tak dipakai dihapus, gambar tidak valid dilewati & tanpa gambar valid tidak melakukan apa-apa, `discardProject` mengosongkan sesi tetapi tidak menyentuh draft tersimpan).
+- Yang dibuat:
+  - **Domain:** `Draft` (gambar + `PdfSettings`), `DraftRepository` (`load`/`save`/`clear`; + `NoDraftRepository` sebagai nilai bawaan agar konstruktor `SessionViewModel` lama tetap valid), `DraftCodec` — JSON berversi (`version` = 1) **buatan sendiri** karena domain tidak boleh memakai `org.json` dan dependency baru dilarang; field tak dikenal diabaikan (siap untuk crop T8.8); versi lebih tinggi, field wajib hilang, atau teks rusak → `null`, tidak crash. Float non-hingga (`NaN` dari input ukuran kustom yang belum selesai diketik) ditulis sebagai string.
+  - **Data:** `DraftRepositoryImpl` (`filesDir/draft/draft.json`, tulis ke `.tmp` lalu rename atomik, fallback non-atomik); `TempFileManager` + `TempFileRepository`: `copyToDraft(uri)` (salin foto dari `cache/camera/` ke `filesDir/draft/photos/`; foto yang sudah di draft dikembalikan apa adanya) dan `deleteDraftPhotosExcept(keep)`; URI draft `…/draft_photos/<nama>` lewat entri baru `files-path` di `file_paths.xml`. `deleteFile`/`fileSize` kini mengenali kedua folder, sehingga menghapus gambar dari sesi tetap menghapus berkasnya. `clearAll()` hanya membersihkan cache, **tidak** menyentuh foto draft.
+  - **`SessionViewModel`:** `saveDraft()` (hanya gambar valid; salin foto kamera → tulis draft → hapus foto draft lama yang tak terpakai → `startNew()` → event `DraftSaved`; gagal di tahap mana pun → sesi tidak berubah, salinan baru dihapus, event `DraftSaveFailed`) dan `discardProject()` (= `startNew()`). Dua event baru di `SessionEvent`.
+  - **UI:** `ManageFragment` — `OnBackPressedCallback` aktif selama sesi berisi gambar → dialog tiga tombol **Ya (hapus)** / **Tidak (tetap di sini)** / **Simpan draft** (nonaktif tanpa gambar valid). Dialog tahan rotasi & process death (flag `leave_dialog_open`, pola T6.2). `DraftSaved`/Ya → `popBackStack(homeFragment)`; `DraftSaveFailed` → Snackbar "Draft gagal disimpan. Coba lagi.". `MainActivity.onSupportNavigateUp`: di Kelola, Up diarahkan ke `onBackPressedDispatcher` agar lewat dialog yang sama. `HomeFragment`: dua event baru diabaikan (hanya muncul di Kelola).
+- Uji manual (emulator API 37, 2 gambar galeri: 1 tak terbaca + 1 valid):
+  - Back sistem di Kelola → dialog dengan 3 tombol ✅. Dialog **bertahan saat rotasi potret↔lanskap** ✅ (dicoba 2 arah; lihat catatan).
+  - **Tidak** → dialog tutup, tetap di Kelola dengan 2 gambar ✅.
+  - **Simpan draft** → kembali ke Beranda (sesi kosong) ✅. `files/draft/` hanya berisi `draft.json` (534 B, tanpa `.tmp`): `version` 1, 1 gambar saja (yang tak terbaca dilewati), `exifRotation` 90, `settings` ikut. **Berkas tetap ada setelah `am force-stop`** ✅.
+  - **Ya (hapus)** → Beranda, sesi kosong ✅; draft yang tersimpan **tidak ikut terhapus** ✅ (sengaja, lihat keputusan).
+  - `logcat -b crash` tanpa entri aplikasi.
+  - **Belum diuji manual:** (1) *memuat* draft kembali ke sesi setelah aplikasi dibuka — tombol "Draft (n foto)" baru ada di T8.1; yang terbukti sekarang: berkas bertahan setelah proses dimatikan, dan `load()` dari instance baru sudah ditest otomatis (`DraftRepositoryImplTest`); (2) foto **kamera** dalam draft (emulator tidak dipakai untuk kamera; jalur salin/hapus diuji unit lewat fake, bukan `TempFileManager` asli); (3) process death saat dialog terbuka (rotasi sudah; mekanismenya flag `onSaveInstanceState` yang sama dengan T6.2).
+  - **Catatan:** pada rotasi pertama (potret→lanskap) dialog sempat tidak muncul lagi sekali; dua percobaan berikutnya (kedua arah) normal dan tidak berhasil direproduksi lagi. Kemungkinan terkait waktu tap/screenshot pada pengujian itu, tetapi tidak terbukti. Perlu dicek ulang di T7.1.
+- **Keputusan (disetujui pengguna 2026-12-06, termasuk usul di butir 1: draft ikut dihapus jika sesi yang dibuka dari draft dibuang dengan "Ya" — dikerjakan di T8.1):**
+  1. **Ya (hapus) tidak menghapus draft tersimpan.** Alasan: pengguna bisa punya draft A lalu memulai proyek B; "Ya" untuk B tidak boleh memusnahkan A. **T8.1 harus memutuskan** apa yang terjadi jika sesi dibuka *dari* draft lalu dibuang (usul: `openDraft()` menandai sesi berasal dari draft, dan `discardProject()` lalu menghapus draft + foto-nya).
+  2. **Gambar tidak valid tidak ikut disimpan** ke draft (di PDF juga dilewati).
+  3. Tidak ada pesan "Draft disimpan" di Beranda sekarang (Snackbar milik Kelola hilang saat pindah layar); umpan baliknya adalah tombol "Draft (n foto)" dari T8.1.
+- File diubah (daftar "File"): baru `domain/repository/DraftRepository.kt`, `domain/model/DraftCodec.kt`, `data/repository/DraftRepositoryImpl.kt`; ubah `data/storage/TempFileManager.kt`, `ui/manage/ManageFragment.kt`, `ui/SessionViewModel.kt`, `di/AppContainer.kt`, `di/ViewModelFactory.kt`, `res/values/strings.xml` (`leave_*`, `draft_save_failed`).
+- File di luar daftar "File" (alasan teknis): `domain/model/Draft.kt` (model data draft, dipakai codec & repository); `domain/repository/TempFileRepository.kt` (kontrak `copyToDraft`/`deleteDraftPhotosExcept`); `res/xml/file_paths.xml` (URI FileProvider untuk foto draft); `MainActivity.kt` (Up lewat dialog, sudah disebut di M8); `ui/home/HomeFragment.kt` (`when` event harus lengkap); test: `ExportViewModelTest`, `SettingsPreviewTest`, `SettingsViewModelTest` (fake `TempFileRepository` mengimplementasikan 2 method baru).
+- Dokumen diperbarui: `spec/04-ui.md` §2, `spec/00-overview.md` §3 (F23, ruang lingkup) & §4 (Database), `spec/03-android-integration.md` §8 (baris Draft) & §9 (`filesDir/draft/photos/`). D29 di `DECISIONS.md` sudah memuat keputusannya.
 
 ### T6.3 — Dark mode & konsistensi visual — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

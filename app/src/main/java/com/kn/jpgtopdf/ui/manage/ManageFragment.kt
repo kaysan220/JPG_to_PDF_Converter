@@ -5,6 +5,7 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -59,6 +60,16 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
     private var viewerDialog: AlertDialog? = null
     private var viewerImageId: String? = null
 
+    // "Tinggalkan dan buang proyek?" dialog: lives with the view; the flag is saved so it reopens
+    // after rotation and process death (same pattern as the viewer).
+    private var leaveDialog: AlertDialog? = null
+    private var isLeaveDialogOpen = false
+
+    // Back (system and Up) asks first while the session holds images; otherwise it leaves directly.
+    private val leaveCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = showLeaveDialog()
+    }
+
     // Last value applied to the Sort menu item; the menu is invalidated only when it changes.
     private var isSortEnabled = false
 
@@ -94,11 +105,13 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         savedInstanceState?.getString(KEY_VIEWER_IMAGE_ID)?.let { viewerImageId = it }
+        isLeaveDialogOpen = savedInstanceState?.getBoolean(KEY_LEAVE_DIALOG) ?: false
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         viewerImageId?.let { outState.putString(KEY_VIEWER_IMAGE_ID, it) }
+        outState.putBoolean(KEY_LEAVE_DIALOG, isLeaveDialogOpen)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -122,6 +135,7 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
         // Removed automatically when the view is destroyed.
         requireActivity().addMenuProvider(sortMenu, viewLifecycleOwner, Lifecycle.State.RESUMED)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, leaveCallback)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -135,6 +149,8 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
                             is SessionEvent.LaunchCamera -> imageSources.launchCamera(event.uri)
                             SessionEvent.CameraFileFailed -> showMessage(R.string.camera_prepare_failed)
                             is SessionEvent.ImageRemoved -> showUndoRemove(event.id)
+                            SessionEvent.DraftSaved -> navigateHome()
+                            SessionEvent.DraftSaveFailed -> showMessage(R.string.draft_save_failed)
                         }
                     }
                 }
@@ -151,11 +167,13 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
         // Reopen the viewer that was showing before a configuration change.
         viewerImageId?.let(::showImageViewer)
+        if (isLeaveDialogOpen) showLeaveDialog()
     }
 
     private fun render(state: SessionState) {
         adapter.submitImages(state.images)
         showImageCountTitle()
+        leaveCallback.isEnabled = state.images.isNotEmpty()
 
         val isEmpty = state.images.isEmpty()
         binding.layoutEmpty.isVisible = isEmpty && !state.isLoading
@@ -253,6 +271,42 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
             .show()
     }
 
+    /**
+     * Back/Up with images in the session: **Ya (hapus)** throws the project away and goes to
+     * Beranda, **Tidak** only closes the dialog, **Simpan draft** saves the project and goes to
+     * Beranda once saved (see [SessionEvent.DraftSaved]).
+     */
+    private fun showLeaveDialog() {
+        if (leaveDialog?.isShowing == true) return
+        isLeaveDialogOpen = true
+        val dialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.leave_title)
+            .setMessage(R.string.leave_message)
+            .setPositiveButton(R.string.leave_yes) { _, _ ->
+                session.discardProject()
+                navigateHome()
+            }
+            .setNegativeButton(R.string.leave_no, null)
+            .setNeutralButton(R.string.leave_save_draft) { _, _ -> session.saveDraft() }
+            // Any close by the user (buttons, back, outside tap); not the dismiss in onDestroyView.
+            .setOnDismissListener {
+                leaveDialog = null
+                isLeaveDialogOpen = false
+            }
+            .create()
+        // A draft needs at least one image that can be read.
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = session.state.value.images.any { it.isValid }
+        }
+        leaveDialog = dialog
+        dialog.show()
+    }
+
+    /** Beranda is the start destination, so it is always on the back stack. */
+    private fun navigateHome() {
+        findNavController().popBackStack(R.id.homeFragment, false)
+    }
+
     private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
 
     private fun showMessage(message: String) {
@@ -287,6 +341,12 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
             dismiss()
         }
         viewerDialog = null
+        // Closed with the view (no window leak); isLeaveDialogOpen is kept so it reopens.
+        leaveDialog?.run {
+            setOnDismissListener(null)
+            dismiss()
+        }
+        leaveDialog = null
         // A drag interrupted by the view going away (e.g. rotation) is discarded, not committed.
         adapter.cancelDrag()
         itemTouchHelper?.attachToRecyclerView(null)
@@ -302,5 +362,6 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         const val WIDE_SCREEN_DP = 600
         const val VIEWER_MAX_HEIGHT_FRACTION = 0.6f
         const val KEY_VIEWER_IMAGE_ID = "viewer_image_id"
+        const val KEY_LEAVE_DIALOG = "leave_dialog_open"
     }
 }

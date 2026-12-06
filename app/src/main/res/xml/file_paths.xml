@@ -9,4 +9,9 @@
     <cache-path
         name="export"
         path="export/" />
+    <!-- Camera photos kept by the saved draft: files/draft/photos/. Name and path must match
+         TempFileManager.DRAFT_PHOTOS_NAME and DRAFT_PHOTOS_PATH. -->
+    <files-path
+        name="draft_photos"
+        path="draft/photos/" />
 </paths>
