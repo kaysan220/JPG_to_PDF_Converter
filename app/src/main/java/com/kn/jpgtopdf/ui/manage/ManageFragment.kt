@@ -151,11 +151,13 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
         val isEmpty = state.images.isEmpty()
         binding.layoutEmpty.isVisible = isEmpty && !state.isLoading
+        binding.textLoading.isVisible = isEmpty && state.isLoading
         binding.fabAdd.isVisible = !isEmpty
         binding.fabAdd.isEnabled = !state.isLoading
         binding.buttonEmptyAdd.isEnabled = !state.isLoading
         if (state.isLoading) binding.progressLoading.show() else binding.progressLoading.hide()
-        binding.buttonNext.isEnabled = state.images.any { it.isValid }
+        // Wait for a running import, so Settings and Export see the whole list.
+        binding.buttonNext.isEnabled = !state.isLoading && state.images.any { it.isValid }
 
         val invalidCount = state.images.count { !it.isValid }
         binding.textInvalidInfo.isVisible = invalidCount > 0

@@ -126,7 +126,9 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             if (detail != null) getString(R.string.preview_error_image, detail)
             else getString(R.string.preview_error_generic)
         ExportError.OUT_OF_MEMORY -> getString(R.string.preview_error_memory)
-        ExportError.WRITE_FAILED, ExportError.UNKNOWN -> getString(R.string.preview_error_generic)
+        ExportError.WRITE_FAILED -> getString(R.string.preview_error_write)
+        // Invalid settings never reach the preview engine (SettingsViewModel filters them).
+        ExportError.INVALID_SETTINGS, ExportError.UNKNOWN -> getString(R.string.preview_error_generic)
     }
 
     private fun setUpPageSize() {

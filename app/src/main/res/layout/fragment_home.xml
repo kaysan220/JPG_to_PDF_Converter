@@ -64,11 +64,23 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_large"
-            android:contentDescription="@string/home_loading"
+            android:importantForAccessibility="no"
             android:indeterminate="true"
             android:visibility="gone"
             app:hideAnimationBehavior="inward"
             app:showAnimationBehavior="outward" />
+
+        <!-- Shown with the indicator while picked images are being read. -->
+        <TextView
+            android:id="@+id/text_loading"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/spacing_small"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/loading_images"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
 
     </LinearLayout>
 

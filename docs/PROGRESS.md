@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T6.1
+**Task berikutnya:** T6.2
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -13,7 +13,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M3 — Engine PDF | ✅ |
 | M4 — Pengaturan & Pratinjau | ✅ |
 | M5 — Ekspor | ✅ |
-| M6 — Penyempurnaan UI | ⬜ |
+| M6 — Penyempurnaan UI | 🔄 |
 | M7 — Pengujian Akhir | ⬜ |
 
 ## Daftar task
@@ -50,7 +50,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T5.4 | Simpan ke folder | ✅ |
 | T5.5 | Bagikan | ✅ |
 | T5.6 | Mulai Baru & bersihkan cache | ✅ |
-| T6.1 | Empty/loading/error state | ⬜ |
+| T6.1 | Empty/loading/error state | ✅ |
 | T6.2 | Pemulihan process death | ⬜ |
 | T6.3 | Dark mode & konsistensi visual | ⬜ |
 | T7.1 | Uji fungsional lengkap | ⬜ |
@@ -59,6 +59,28 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T6.1 — Empty/loading/error state — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 313 test, 0 gagal (tidak ada test baru; task ini UI saja).
+- Audit keempat layar terhadap `spec/04-ui.md` §1/§3. Sudah ada sebelumnya: empty state Beranda & Kelola, penanda tidak valid + info, pratinjau loading/error/placeholder, progres/hasil/dibatalkan/gagal di Ekspor, opsi & tombol nonaktif saat membuat/menyimpan. Celah yang diperbaiki:
+  - **Beranda loading:** sebelumnya hanya spinner (teks hanya di `contentDescription`). Kini teks "Membaca gambar…" tampil di bawah spinner (live region).
+  - **Kelola loading saat daftar kosong:** sebelumnya hanya bar tipis di atas layar kosong. Kini teks "Membaca gambar…" di tengah.
+  - **Kelola: Lanjut nonaktif saat impor berjalan**, agar Pengaturan/Ekspor tidak dibuka dengan daftar yang belum lengkap.
+  - **Ekspor: Bagikan nonaktif saat menyimpan** (Simpan sudah nonaktif).
+  - **Pesan error:** `OUT_OF_MEMORY` di Ekspor kini menyebut nama gambar jika diketahui; pengaturan tidak valid saat Buat PDF kini `ExportError.INVALID_SETTINGS` → "Pengaturan PDF tidak valid. Kembali ke Pengaturan PDF…" (sebelumnya `UNKNOWN` + detail teks "Invalid settings" → "PDF gagal dibuat. Coba lagi.", padahal mencoba lagi tidak membantu); `WRITE_FAILED` di pratinjau kini punya pesan sendiri (ruang penyimpanan), sebelumnya pesan generik.
+- Uji manual (emulator API 37):
+  - Beranda kosong ✅ → Impor 3 gambar galeri → tertangkap state loading: Impor/Ambil Foto nonaktif + "Membaca gambar…" ✅ → otomatis ke Kelola.
+  - Kelola: 1 gambar tidak valid → penanda + "1 gambar tidak bisa dibaca dan akan dilewati" ✅; sisakan hanya gambar tidak valid → Lanjut nonaktif ✅; hapus semua → empty state "Belum ada gambar" + Tambah Gambar, FAB tersembunyi ✅.
+  - Tambah 2 gambar dari empty state → impor terlalu cepat sehingga teks loading Kelola tidak sempat tertangkap di screenshot (logika sama dengan Beranda: `isEmpty && isLoading`).
+  - Pengaturan: pratinjau sukses "Halaman 1 dari 1" ✅ (loading/error pratinjau sudah diuji di T4.3).
+  - Ekspor: Idle ✅ → Buat PDF → progres "Halaman 0 dari 2", semua opsi + Mulai Baru nonaktif ✅ → kartu hasil (2 halaman, 1 file, 123 kB) ✅ → ganti kualitas → Buat PDF → Batal → "Pembuatan PDF dibatalkan." ✅.
+  - `logcat -b crash` tanpa entri aplikasi.
+  - Tidak bisa dipicu manual di emulator: error engine (gambar rusak saat ekspor, OOM, gagal tulis) dan `INVALID_SETTINGS` (Lanjut ke Ekspor sudah nonaktif jika pengaturan tidak valid). Pemetaan pesannya langsung di `ExportFragment.failureText` / `SettingsFragment.previewErrorText`.
+- File diubah (daftar "File"): `res/layout/fragment_home.xml`, `res/layout/fragment_manage.xml`, `ui/home/HomeFragment.kt`, `ui/manage/ManageFragment.kt`, `ui/export/ExportFragment.kt`, `ui/settings/SettingsFragment.kt`, `res/values/strings.xml` (`home_loading` → `loading_images`; baru: `preview_error_write`, `export_error_memory_image`, `export_error_settings`).
+- File diubah di luar daftar "File" (alasan teknis):
+  - `domain/model/ExportResult.kt`: `ExportError.INVALID_SETTINGS` agar pesan bisa dipilih per jenis error, bukan dari teks `detail`.
+  - `ui/export/ExportViewModel.kt`: memakai `INVALID_SETTINGS` (satu baris).
 
 ### T5.6 — Mulai Baru & bersihkan cache — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

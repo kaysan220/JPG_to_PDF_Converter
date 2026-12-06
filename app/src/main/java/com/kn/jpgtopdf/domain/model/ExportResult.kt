@@ -1,6 +1,7 @@
 package com.kn.jpgtopdf.domain.model
 
-enum class ExportError { NO_VALID_IMAGES, IMAGE_UNREADABLE, OUT_OF_MEMORY, WRITE_FAILED, UNKNOWN }
+/** [INVALID_SETTINGS]: the PDF settings do not pass `SettingsValidator`; nothing was created. */
+enum class ExportError { NO_VALID_IMAGES, IMAGE_UNREADABLE, OUT_OF_MEMORY, WRITE_FAILED, INVALID_SETTINGS, UNKNOWN }
 
 sealed interface ExportResult {
     /**

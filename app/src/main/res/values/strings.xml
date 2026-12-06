@@ -20,7 +20,7 @@
     <string name="import_source_file">File</string>
     <string name="import_source_camera">Kamera</string>
     <string name="action_continue_session">Lanjutkan (%1$d gambar)</string>
-    <string name="home_loading">Membaca gambar…</string>
+    <string name="loading_images">Membaca gambar…</string>
     <string name="camera_not_available">Tidak ada aplikasi kamera di perangkat ini.</string>
     <string name="camera_prepare_failed">Gagal menyiapkan kamera. Coba lagi.</string>
 
@@ -61,6 +61,7 @@
     <string name="preview_error_no_images">Tidak ada gambar yang bisa dibaca untuk pratinjau.</string>
     <string name="preview_error_image">Gambar "%1$s" tidak bisa dibaca. Hapus gambar itu di Kelola Gambar.</string>
     <string name="preview_error_memory">Memori tidak cukup untuk membuat pratinjau.</string>
+    <string name="preview_error_write">Pratinjau gagal disimpan sementara. Periksa ruang penyimpanan.</string>
     <string name="preview_error_generic">Pratinjau gagal dibuat.</string>
     <string name="settings_page_size">Ukuran halaman</string>
     <string name="page_size_a4">A4</string>
@@ -131,6 +132,8 @@
     <string name="export_error_no_images">Tidak ada gambar yang bisa dibaca untuk diekspor.</string>
     <string name="export_error_image">Gambar "%1$s" tidak bisa dibaca. Hapus gambar itu di Kelola Gambar.</string>
     <string name="export_error_memory">Memori tidak cukup untuk membuat PDF. Coba kualitas Kecil.</string>
+    <string name="export_error_memory_image">Memori tidak cukup untuk memproses gambar "%1$s". Coba kualitas Kecil.</string>
+    <string name="export_error_settings">Pengaturan PDF tidak valid. Kembali ke Pengaturan PDF untuk memperbaikinya.</string>
     <string name="export_error_write">Gagal menulis file. Periksa ruang penyimpanan lalu coba lagi.</string>
     <string name="export_error_generic">PDF gagal dibuat. Coba lagi.</string>
     <string name="action_save">Simpan</string>

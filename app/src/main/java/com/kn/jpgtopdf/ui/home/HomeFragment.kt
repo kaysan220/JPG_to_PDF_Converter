@@ -59,6 +59,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         binding.buttonImport.isEnabled = !state.isLoading
         binding.buttonCamera.isEnabled = !state.isLoading
         if (state.isLoading) binding.progressLoading.show() else binding.progressLoading.hide()
+        binding.textLoading.isVisible = state.isLoading
 
         val count = state.images.size
         binding.buttonContinue.isVisible = count > 0 && !state.isLoading

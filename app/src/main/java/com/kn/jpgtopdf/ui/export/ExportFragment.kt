@@ -212,6 +212,8 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             renderPhase(state.phase)
 
             binding.buttonShare.isVisible = state.canShare
+            // The files are being copied; sharing waits until that is over.
+            binding.buttonShare.isEnabled = !state.isSaving
             binding.buttonSave.isVisible = state.canSave
             binding.buttonSave.isEnabled = !state.isSaving
             val progress = state.saveProgress
@@ -283,8 +285,11 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         ExportError.IMAGE_UNREADABLE ->
             if (detail != null) getString(R.string.export_error_image, detail)
             else getString(R.string.export_error_generic)
-        ExportError.OUT_OF_MEMORY -> getString(R.string.export_error_memory)
+        ExportError.OUT_OF_MEMORY ->
+            if (detail != null) getString(R.string.export_error_memory_image, detail)
+            else getString(R.string.export_error_memory)
         ExportError.WRITE_FAILED -> getString(R.string.export_error_write)
+        ExportError.INVALID_SETTINGS -> getString(R.string.export_error_settings)
         ExportError.UNKNOWN -> getString(R.string.export_error_generic)
     }
 

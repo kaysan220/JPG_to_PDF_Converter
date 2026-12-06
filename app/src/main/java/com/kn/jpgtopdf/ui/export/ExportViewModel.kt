@@ -179,7 +179,7 @@ class ExportViewModel(
         if (state.value.isGenerating || state.value.isSaving) return
         val settings = session.settings.value
         if (SettingsValidator.validate(settings).isNotEmpty()) {
-            phase.value = ExportPhase.Failed(ExportError.UNKNOWN, "Invalid settings")
+            phase.value = ExportPhase.Failed(ExportError.INVALID_SETTINGS, null)
             return
         }
         val time = now()
