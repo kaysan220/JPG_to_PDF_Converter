@@ -151,6 +151,7 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
                             is SessionEvent.ImageRemoved -> showUndoRemove(event.id)
                             SessionEvent.DraftSaved -> navigateHome()
                             SessionEvent.DraftSaveFailed -> showMessage(R.string.draft_save_failed)
+                            SessionEvent.DraftOpened -> Unit // Only raised on Beranda.
                         }
                     }
                 }

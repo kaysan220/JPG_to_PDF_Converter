@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.1 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.3 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -58,7 +58,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T6.2 | Pemulihan process death | ✅ |
 | T6.3 | Dark mode & konsistensi visual | ✅ |
 | T8.2 | Kelola: dialog tinggalkan proyek + simpan draft | ✅ |
-| T8.1 | Beranda: "Draft (jumlah foto)" | ⬜ |
+| T8.1 | Beranda: "Draft (jumlah foto)" | ✅ |
 | T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ⬜ |
 | T8.4 | Kelola: pratinjau foto dengan hapus & geser | ⬜ |
 | T8.5 | Kamera beruntun dengan CameraX | ⬜ |
@@ -77,6 +77,17 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.1 — Beranda: "Draft (jumlah foto)" — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 349 test, 0 gagal (+6 di `SessionViewModelTest`: `draftCount` mengikuti simpan/buang + notice, `openDraft` memuat gambar/rotasi/pengaturan & event, gambar tak terbaca ditandai tidak valid, `openDraft` tanpa draft atau saat sesi berjalan tidak melakukan apa-apa, `discardProject` pada sesi dari draft menghapus draft + foto (tanda bertahan setelah recreate), `discardProject` setelah simpan ulang tidak menyentuh draft baru).
+- Yang dikerjakan:
+  - **`SessionViewModel`:** `draftCount` (dimuat saat init, diperbarui saat simpan/buka/buang), `openDraft()` (muat draft → sesi, cek ulang URI seperti T6.2, tandai `session_from_draft` di `SavedStateHandle`, event `DraftOpened`), `discardProject()` kini menghapus draft + foto draft jika sesi berasal dari draft (tanda dihapus oleh `startNew`), `draftSavedNotice` + `onDraftSavedNoticeShown()`.
+  - **UI:** `HomeFragment` — tombol "Draft (n foto)" (sesi berjalan didahulukan, jika tidak draft tersimpan), `DraftOpened` → Kelola, Snackbar "Draft disimpan" (permintaan pengguna, di luar teks task). `ManageFragment`: cabang `DraftOpened` (when harus lengkap). `strings.xml`: `action_continue_session` diganti `action_draft`, tambah `draft_saved`.
+- Uji manual (emulator API 37, kamera emulator): foto kamera → Kelola → Back → **Simpan draft** → Beranda menampilkan Snackbar "Draft disimpan" + "Draft (1 foto)"; foto tersalin ke `files/draft/photos/` ✅ → `am force-stop` → buka lagi → tombol "Draft (1 foto)" → Kelola dengan 1 foto kamera ✅. Back → **Ya (hapus)** → `draft.json` dan foto draft terhapus, tombol Draft hilang ✅. `logcat -b crash` tanpa entri aplikasi.
+- Catatan: menghapus (ikon hapus) foto draft dari sesi yang dibuka dari draft ikut menghapus berkasnya, sehingga draft tersimpan masih menyebut foto itu; saat dibuka lagi ia ditandai tidak valid (tidak crash). Tidak diubah karena di luar task.
+- File diubah: `ui/SessionViewModel.kt`, `ui/home/HomeFragment.kt`, `ui/manage/ManageFragment.kt` (cabang `when`, alasan teknis), `res/values/strings.xml`, `test/.../SessionViewModelTest.kt`, `docs/spec/04-ui.md` (Beranda). `fragment_home.xml` tidak perlu diubah (tombol sudah ada).
+- Belum diuji manual: process death saat Kelola terbuka dari draft (tanda `session_from_draft` hanya diuji unit).
 
 ### T8.2 — Kelola: dialog "Tinggalkan dan buang proyek?" + simpan draft — ✅ 2026-12-06
 - Tag `M6` dibuat di `a589434` (T6.3) sebelum task ini.

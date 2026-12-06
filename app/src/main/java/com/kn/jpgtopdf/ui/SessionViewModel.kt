@@ -64,6 +64,9 @@ sealed interface SessionEvent {
 
     /** [SessionViewModel.saveDraft] failed; the session is unchanged. */
     data object DraftSaveFailed : SessionEvent
+
+    /** [SessionViewModel.openDraft] loaded the saved draft into the session: go to Kelola. */
+    data object DraftOpened : SessionEvent
 }
 
 /**
@@ -124,6 +127,19 @@ class SessionViewModel(
      */
     val unreadableAfterRestore: StateFlow<Int> = _unreadableAfterRestore.asStateFlow()
 
+    private val _draftCount = MutableStateFlow(0)
+
+    /** Number of photos in the saved draft; 0 when there is none. Kept up to date by this ViewModel. */
+    val draftCount: StateFlow<Int> = _draftCount.asStateFlow()
+
+    private val _draftSavedNotice = MutableStateFlow(false)
+
+    /**
+     * True after [saveDraft] succeeded and nobody has told the user yet. The screen shown after
+     * saving (Beranda) shows the message once and calls [onDraftSavedNoticeShown].
+     */
+    val draftSavedNotice: StateFlow<Boolean> = _draftSavedNotice.asStateFlow()
+
     // True once this session has its own value (restored, loaded or changed by the user),
     // so a late load from storage never overwrites it.
     private var hasSessionSettings = savedStateHandle.contains(KEY_SETTINGS)
@@ -152,6 +168,7 @@ class SessionViewModel(
     private var addedWhileLoading = 0
     private var isPreparingCamera = false
     private var isSavingDraft = false
+    private var isOpeningDraft = false
 
     // Bumped by startNew; imports started before it are dropped when they finish.
     // Main thread only.
@@ -195,6 +212,7 @@ class SessionViewModel(
         } else {
             storedLoaded.complete(Unit)
         }
+        viewModelScope.launch { _draftCount.value = draftRepository.load()?.images?.size ?: 0 }
         // No session to restore (fresh start, not process death): every temp file is a leftover.
         if (_state.value.images.isEmpty() && !savedStateHandle.contains(KEY_PENDING_CAMERA_URI)) {
             clearTempFiles()
@@ -256,6 +274,38 @@ class SessionViewModel(
                 finishLoad()
             }
         }
+    }
+
+    /**
+     * **Draft (n foto)** on Beranda: loads the saved draft (images, order, rotation, settings)
+     * into the session and emits [SessionEvent.DraftOpened]. The images are re-checked like
+     * after process death (unreadable ones are marked invalid). The session is remembered as
+     * coming from the draft, see [discardProject]. Does nothing if the session already has
+     * images or there is no draft.
+     */
+    fun openDraft() {
+        if (_state.value.images.isNotEmpty() || isOpeningDraft) return
+        isOpeningDraft = true
+        val generation = sessionGeneration
+        viewModelScope.launch {
+            try {
+                val draft = draftRepository.load()
+                _draftCount.value = draft?.images?.size ?: 0
+                if (draft == null || draft.images.isEmpty() || generation != sessionGeneration) return@launch
+                updateSettings { draft.settings }
+                updateImages { draft.images }
+                savedStateHandle[KEY_FROM_DRAFT] = true
+                recheckRestoredImages()
+                _events.trySend(SessionEvent.DraftOpened)
+            } finally {
+                isOpeningDraft = false
+            }
+        }
+    }
+
+    /** The notice from [draftSavedNotice] was shown. */
+    fun onDraftSavedNoticeShown() {
+        _draftSavedNotice.value = false
     }
 
     /** The restore notice from [unreadableAfterRestore] was shown. */
@@ -409,15 +459,27 @@ class SessionViewModel(
         lastRemoved = null
         _unreadableAfterRestore.value = 0
         savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)
+        savedStateHandle.remove<Boolean>(KEY_FROM_DRAFT)
         updateImages { emptyList() }
         clearTempFiles()
     }
 
     /**
      * **Ya (hapus)** in the leave dialog of Kelola: the project is thrown away. Same as
-     * [startNew]; a saved draft is not touched.
+     * [startNew]. A saved draft is not touched, unless this session was opened from it
+     * ([openDraft]): then the draft and its photos are deleted too.
      */
-    fun discardProject() = startNew()
+    fun discardProject() {
+        val fromDraft = savedStateHandle.get<Boolean>(KEY_FROM_DRAFT) == true
+        startNew()
+        if (fromDraft) {
+            viewModelScope.launch {
+                draftRepository.clear()
+                tempFiles.deleteDraftPhotosExcept(emptySet())
+                _draftCount.value = 0
+            }
+        }
+    }
 
     /**
      * **Simpan draft** (leaving Kelola): saves the valid images with their order and rotation,
@@ -454,6 +516,8 @@ class SessionViewModel(
                 // Photos of the replaced draft that this one no longer uses.
                 tempFiles.deleteDraftPhotosExcept(stored.filter { it.isTempFile }.map { it.uri }.toSet())
                 startNew()
+                _draftCount.value = stored.size
+                _draftSavedNotice.value = true
                 _events.trySend(SessionEvent.DraftSaved)
             } finally {
                 isSavingDraft = false
@@ -499,6 +563,7 @@ class SessionViewModel(
         const val KEY_SETTINGS = "session_settings"
         const val KEY_EXPORT_MODE = "session_export_mode"
         const val KEY_QUALITY = "session_quality"
+        const val KEY_FROM_DRAFT = "session_from_draft"
     }
 }
 

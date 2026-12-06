@@ -1228,6 +1228,129 @@ class SessionViewModelTest {
         assertTrue(draftVm(handle).state.value.images.isEmpty())
     }
 
+    // ---- Draft button (T8.1) ----
+
+    private fun storedDraft(count: Int) = Draft(
+        List(count) { sampleItem("d$it", "content://x/d$it").copy(userRotation = 90) },
+        PdfSettings(orientation = Orientation.LANDSCAPE)
+    )
+
+    @Test
+    fun draftCount_followsStoredDraft_saveAndDiscard() = runTest(dispatcher) {
+        val none = draftVm()
+        advanceUntilIdle()
+        assertEquals(0, none.draftCount.value)
+
+        draftRepo.draft = storedDraft(3)
+        val vm = draftVm()
+        advanceUntilIdle()
+        assertEquals(3, vm.draftCount.value)
+
+        // Saving a new draft replaces it and updates the count.
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        vm.saveDraft()
+        advanceUntilIdle()
+        assertEquals(2, vm.draftCount.value)
+        assertTrue(vm.draftSavedNotice.value)
+        vm.onDraftSavedNoticeShown()
+        assertFalse(vm.draftSavedNotice.value)
+    }
+
+    @Test
+    fun openDraft_loadsImagesAndSettings_emitsEvent_andKeepsStoredDraft() = runTest(dispatcher) {
+        draftRepo.draft = storedDraft(3)
+        val vm = draftVm()
+        advanceUntilIdle()
+        val events = collectEvents(vm)
+
+        vm.openDraft()
+        advanceUntilIdle()
+
+        assertEquals(listOf("d0", "d1", "d2"), vm.state.value.images.map { it.id })
+        assertEquals(listOf(90, 90, 90), vm.state.value.images.map { it.userRotation })
+        assertEquals(Orientation.LANDSCAPE, vm.settings.value.orientation)
+        assertTrue(SessionEvent.DraftOpened in events)
+        assertEquals(3, vm.draftCount.value)
+        assertEquals(0, draftRepo.clearCount)
+    }
+
+    @Test
+    fun openDraft_marksUnreadableImagesInvalid() = runTest(dispatcher) {
+        draftRepo.draft = storedDraft(2)
+        repository.unreadable = setOf("content://x/d1")
+        val vm = draftVm()
+        advanceUntilIdle()
+
+        vm.openDraft()
+        advanceUntilIdle()
+
+        assertEquals(listOf(true, false), vm.state.value.images.map { it.isValid })
+        assertEquals(1, vm.unreadableAfterRestore.value)
+    }
+
+    @Test
+    fun openDraft_withoutDraftOrWithRunningSession_doesNothing() = runTest(dispatcher) {
+        val vm = draftVm()
+        advanceUntilIdle()
+        val events = collectEvents(vm)
+        vm.openDraft()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.images.isEmpty())
+        assertTrue(events.isEmpty())
+
+        draftRepo.draft = storedDraft(2)
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        advanceUntilIdle()
+        events.clear()
+        vm.openDraft()
+        advanceUntilIdle()
+        assertEquals(listOf("content://x/1"), vm.state.value.images.map { it.uri })
+        assertTrue(events.none { it == SessionEvent.DraftOpened })
+    }
+
+    @Test
+    fun discardProject_ofSessionFromDraft_deletesDraftAndItsPhotos() = runTest(dispatcher) {
+        val photo = "content://app.fileprovider/draft_photos/IMG_d.jpg"
+        tempFiles.files[photo] = 300L
+        draftRepo.draft = Draft(listOf(sampleItem("d", photo).copy(isTempFile = true)), PdfSettings())
+        val handle = SavedStateHandle()
+        val vm = draftVm(handle)
+        advanceUntilIdle()
+        vm.openDraft()
+        advanceUntilIdle()
+
+        // The flag survives process death.
+        val restored = draftVm(handle)
+        advanceUntilIdle()
+        restored.discardProject()
+        advanceUntilIdle()
+
+        assertNull(draftRepo.draft)
+        assertFalse(photo in tempFiles.files)
+        assertEquals(0, restored.draftCount.value)
+        assertTrue(restored.state.value.images.isEmpty())
+    }
+
+    @Test
+    fun discardProject_afterSavingAgainFromDraftSession_keepsNewDraft() = runTest(dispatcher) {
+        draftRepo.draft = storedDraft(2)
+        val vm = draftVm()
+        advanceUntilIdle()
+        vm.openDraft()
+        advanceUntilIdle()
+        vm.saveDraft() // Replaces the draft and ends the session.
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/new"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.discardProject() // A different project: the saved draft stays.
+        advanceUntilIdle()
+
+        assertEquals(2, draftRepo.draft!!.images.size)
+        assertEquals(0, draftRepo.clearCount)
+    }
+
     private companion object {
         fun sampleItem(id: String, uri: String) = ImageItem(
             id = id,

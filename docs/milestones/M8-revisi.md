@@ -101,6 +101,7 @@ Langkah:
 **File:** baru `ui/viewer/ImageViewerFragment.kt` (layar penuh), `res/layout/fragment_image_viewer.xml`, `res/layout/item_viewer_page.xml`, `ui/viewer/ViewerPageAdapter.kt` (`RecyclerView` horizontal + `PagerSnapHelper`); ubah `res/navigation/nav_graph.xml`, `ui/manage/ManageFragment.kt`, `domain/model/ImageListOps.kt` (`indexAfterRemove`), `strings.xml`; hapus `res/layout/dialog_image_viewer.xml`
 **Dokumen:** `04-ui` §3 Kelola (dialog_image_viewer → layar pratinjau)
 **Catatan:** dirancang agar T8.8 memakai ulang penampil ini (tambah toolbar edit).
+**Catatan dari T8.1:** menghapus foto pada sesi yang dibuka dari draft (`session_from_draft`) **tidak boleh menghapus berkasnya** jika masih dipakai draft tersimpan (`filesDir/draft/photos/`). Sekarang `finalizeRemoval()` di `SessionViewModel` menghapus berkas itu sehingga draft menyebut foto yang hilang. Berlaku untuk hapus dari Kelola maupun dari penampil; tambahkan test `SessionViewModelTest`.
 
 Langkah:
 1. Ketuk item → `ImageViewerFragment` pada indeks item; judul "Gambar n dari N".

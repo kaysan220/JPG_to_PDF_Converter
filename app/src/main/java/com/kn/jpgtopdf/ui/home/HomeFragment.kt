@@ -18,6 +18,7 @@ import com.kn.jpgtopdf.ui.ImageSourceLauncher
 import com.kn.jpgtopdf.ui.SessionEvent
 import com.kn.jpgtopdf.ui.SessionState
 import com.kn.jpgtopdf.ui.SessionViewModel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class HomeFragment : Fragment(R.layout.fragment_home) {
@@ -36,11 +37,22 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         // Camera has its own button on Home, so the import menu offers Galeri / File only.
         binding.buttonImport.setOnClickListener { imageSources.showSourceMenu(it, includeCamera = false) }
         binding.buttonCamera.setOnClickListener { imageSources.takePhoto() }
-        binding.buttonContinue.setOnClickListener { navigateToManage() }
+        binding.buttonContinue.setOnClickListener {
+            // A running session wins over the saved draft: opening the draft would replace it.
+            if (session.state.value.images.isNotEmpty()) navigateToManage() else session.openDraft()
+        }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch { session.state.collect(::render) }
+                launch { combine(session.state, session.draftCount, ::Pair).collect { (state, drafts) -> render(state, drafts) } }
+                launch {
+                    session.draftSavedNotice.collect { show ->
+                        if (show) {
+                            showMessage(R.string.draft_saved)
+                            session.onDraftSavedNoticeShown()
+                        }
+                    }
+                }
                 launch {
                     session.events.collect { event ->
                         when (event) {
@@ -49,6 +61,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                             SessionEvent.CameraFileFailed -> showMessage(R.string.camera_prepare_failed)
                             is SessionEvent.ImageRemoved -> Unit // Only raised on Manage.
                             SessionEvent.DraftSaved, SessionEvent.DraftSaveFailed -> Unit // Only raised on Manage.
+                            SessionEvent.DraftOpened -> navigateToManage()
                         }
                     }
                 }
@@ -64,15 +77,16 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         }
     }
 
-    private fun render(state: SessionState) {
+    private fun render(state: SessionState, draftCount: Int) {
         binding.buttonImport.isEnabled = !state.isLoading
         binding.buttonCamera.isEnabled = !state.isLoading
         if (state.isLoading) binding.progressLoading.show() else binding.progressLoading.hide()
         binding.textLoading.isVisible = state.isLoading
 
-        val count = state.images.size
+        // The running session if there is one, otherwise the saved draft.
+        val count = state.images.size.takeIf { it > 0 } ?: draftCount
         binding.buttonContinue.isVisible = count > 0 && !state.isLoading
-        binding.buttonContinue.text = getString(R.string.action_continue_session, count)
+        binding.buttonContinue.text = getString(R.string.action_draft, count)
     }
 
     private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
