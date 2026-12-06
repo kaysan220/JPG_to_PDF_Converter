@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.8 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.8a (lalu T8.8b → T8.8c → T8.8d, lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -62,7 +62,10 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ✅ |
 | T8.4 | Kelola: pratinjau foto dengan hapus & geser | ✅ |
 | T8.5 | Kamera beruntun dengan CameraX | ✅ |
-| T8.8 | Pengaturan: editor foto (crop, putar, hapus, geser, tambah) | ⬜ |
+| T8.8a | Editor foto: inti crop (model, CropMath, decoder, PDF/pratinjau, codec, ViewModel) | ⬜ |
+| T8.8b | Editor foto: layar editor (putar kanan/kiri, hapus, geser, buka dari pratinjau) | ⬜ |
+| T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ⬜ |
+| T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ⬜ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ⬜ |
 | T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ⬜ |
@@ -77,6 +80,15 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.8 — dipecah menjadi T8.8a–d — 2026-12-06 (disetujui pengguna, belum ada kode)
+- Alasan: task terbesar di M8; peringatan ukuran di `M8-revisi.md` mewajibkan berhenti dan bertanya (aturan 9). Pengguna menyetujui pemecahan ini.
+- Urutan: **T8.8a → T8.8b → T8.8c → T8.8d**, lalu T8.6 → T8.7 → T8.9 … (urutan resmi M8 tidak berubah; T8.8 diganti keempat sub-task).
+- T8.8a: `CropRect`, `CropMath`, `ImageItem.crop`, `BitmapDecoder` (decode wilayah crop lalu putar), pratinjau/PDF, codec `SavedStateHandle` & `DraftCodec`, `SessionViewModel` (`rotateLeft`, `setCrop`). Tanpa UI.
+- T8.8b: `ImageEditorFragment` (memakai ulang penampil T8.4), putar kanan/kiri, hapus, geser, panah, "n dari N", ketuk pratinjau Pengaturan membuka editor.
+- T8.8c: `CropView` + Terapkan/Batal/Reset, pesan untuk gambar tak valid, state crop tahan rotasi/process death.
+- T8.8d: halaman "Tambah foto" (Kamera/File/Galeri) di akhir editor.
+- File diubah: `docs/PROGRESS.md`, `docs/milestones/M8-revisi.md`.
 
 ### Fix: cache dibersihkan hanya saat proses baru — ✅ 2026-12-06
 - Masalah (usulan dari T8.5): MainActivity kedua di proses yang sama (mis. `am start -n`) membuat `SessionViewModel` baru dengan sesi kosong, yang memanggil `clearAll()` dan menghapus foto kamera milik instance pertama.

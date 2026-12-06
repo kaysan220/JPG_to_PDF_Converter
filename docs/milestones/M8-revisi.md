@@ -172,6 +172,12 @@ Langkah:
 **Dokumen:** `00-overview` §1 & §3, `02-pdf-spec` (crop), `03-integrasi` §3–§4, `04-ui` §3 Pengaturan, `DECISIONS.md` D28
 **Peringatan ukuran:** task terbesar di M8. Jika tidak muat satu sesi, **berhenti dan tanya** sebelum memecahnya (aturan 9).
 
+**PEMECAHAN (disetujui pengguna 2026-12-06):** T8.8 dikerjakan sebagai empat sesi berurutan; "Selesai jika" T8.8 terpenuhi setelah keempatnya selesai. Tiap sub-task harus build sukses sendiri.
+- **T8.8a — Inti crop (tanpa UI):** `domain/model/CropRect.kt`, `CropMath.kt`, `ImageItem.crop` + ukuran terorientasi, `BitmapDecoder` (decode wilayah crop lalu putar), `PdfGenerator`/`PdfPreviewRenderer`, codec `SavedStateHandle` & `DraftCodec` (field `crop`), `SessionViewModel` (`rotateLeft`, `setCrop`). Test: `CropMathTest`, `ImageItemTest`, `CalculatePageLayoutUseCaseTest`, `DraftCodecTest`, `SessionViewModelTest`; instrumentasi `BitmapDecoderTest`, `PdfGeneratorTest`.
+- **T8.8b — Layar editor:** `ImageEditorFragment` + `fragment_image_editor.xml` (memakai ulang penampil T8.4): putar kanan/kiri, hapus, swipe, panah ‹ ›, "n dari N"; ketuk pratinjau di `SettingsFragment` membuka editor; `nav_graph`, `ic_rotate_left`, `strings.xml`. Test: `SessionViewModelTest` (hapus, pulih) + manual.
+- **T8.8c — Mode crop:** `ui/editor/CropView.kt` (handle sudut/sisi, tidak keluar gambar, ukuran minimum), Terapkan/Batal/Reset, `ic_crop`, pesan untuk gambar tak valid, state crop tahan rotasi & process death. Test: manual.
+- **T8.8d — Tambah foto:** halaman terakhir editor dengan tombol Kamera/File/Galeri (alur impor yang ada, `ImageSourceLauncher`); foto masuk ke akhir daftar. Test: `SessionViewModelTest` (tambah) + manual.
+
 Langkah:
 1. Ketuk halaman pratinjau di Pengaturan → editor layar penuh pada gambar tersebut (memakai penampil geser T8.4).
 2. Toolbar/aksi: **Crop**, **Putar kanan**, **Putar kiri**, **Hapus**. Panah **‹ ›** dan swipe pindah foto; indikator "n dari N".
