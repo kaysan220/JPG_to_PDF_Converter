@@ -38,7 +38,8 @@ object ViewModelFactory : ViewModelProvider.Factory {
                 loadImages = LoadImagesUseCase(appContainer().imageRepository),
                 tempFiles = appContainer().tempFileRepository,
                 settingsRepository = appContainer().settingsRepository,
-                draftRepository = appContainer().draftRepository
+                draftRepository = appContainer().draftRepository,
+                cleanStaleTempFiles = appContainer().claimStartupCleanup()
             )
         }
         initializer {

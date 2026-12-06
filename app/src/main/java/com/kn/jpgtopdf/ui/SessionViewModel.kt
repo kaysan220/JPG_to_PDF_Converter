@@ -74,6 +74,9 @@ enum class ViewMode { GRID, LIST }
  * mirrored into [SavedStateHandle] on every change and restored when the ViewModel is
  * recreated after process death.
  *
+ * [cleanStaleTempFiles] is true only for the first ViewModel created in the process; it deletes
+ * the cache files left by earlier processes when there is no session to restore.
+ *
  * Settings and export choice also outlive the session through [SettingsRepository]: a new
  * session starts from the last saved values (defaults until they are loaded), and every
  * valid change is saved.
@@ -83,7 +86,8 @@ class SessionViewModel(
     private val loadImages: LoadImagesUseCase,
     private val tempFiles: TempFileRepository,
     private val settingsRepository: SettingsRepository,
-    private val draftRepository: DraftRepository = NoDraftRepository
+    private val draftRepository: DraftRepository = NoDraftRepository,
+    private val cleanStaleTempFiles: Boolean = true
 ) : ViewModel() {
 
     private val _viewMode = MutableStateFlow(
@@ -237,8 +241,10 @@ class SessionViewModel(
         val interruptedCaptures = pendingCaptures()
         savedStateHandle.remove<ArrayList<String>>(KEY_PENDING_CAPTURES)
         if (_state.value.images.isEmpty()) {
-            // No session to restore (fresh start, or nothing taken yet): every temp file is a leftover.
-            clearTempFiles()
+            // No session to restore and this is the first ViewModel of the process: every temp
+            // file is a leftover. Later ViewModels (a second MainActivity) must leave the cache
+            // alone, it may hold the photos of the running session.
+            if (cleanStaleTempFiles) clearTempFiles()
         } else if (interruptedCaptures.isNotEmpty()) {
             viewModelScope.launch { interruptedCaptures.forEach { tempFiles.deleteFile(it) } }
         }

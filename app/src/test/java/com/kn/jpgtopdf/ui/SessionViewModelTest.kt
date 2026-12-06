@@ -487,6 +487,24 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun freshSession_notFirstInProcess_keepsTempFiles() = runTest(dispatcher) {
+        // A second MainActivity in a running process: its empty ViewModel must not clear the
+        // photos that belong to the first one.
+        val photo = "content://app.fileprovider/camera/IMG_1.jpg"
+        tempFiles.files[photo] = 1_000L
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo, cleanStaleTempFiles = false)
+        advanceUntilIdle()
+        assertEquals(0, tempFiles.clearCount)
+        assertEquals(setOf(photo), tempFiles.files.keys)
+
+        // Explicit clean-up (Mulai Baru / buang proyek) still works.
+        vm.startNew()
+        advanceUntilIdle()
+        assertEquals(1, tempFiles.clearCount)
+        assertTrue(tempFiles.files.isEmpty())
+    }
+
+    @Test
     fun restoredSession_keepsTempFiles() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val first = SessionViewModel(handle, useCase, tempFiles, settingsRepo)

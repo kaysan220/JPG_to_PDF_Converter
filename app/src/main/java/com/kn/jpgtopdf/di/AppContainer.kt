@@ -24,6 +24,7 @@ import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.CalculatePageLayoutUseCase
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Manual dependency container (no Hilt, see DECISIONS D19). One instance per process,
@@ -37,6 +38,15 @@ class AppContainer(context: Context) {
     private val appContext: Context = context.applicationContext
 
     val dispatchers: DispatcherProvider = DefaultDispatcherProvider
+
+    private val startupCleanupClaimed = AtomicBoolean(false)
+
+    /**
+     * True for the first caller in this process, false afterwards. The first `SessionViewModel`
+     * uses it to delete leftover cache files from earlier processes; a ViewModel created later
+     * (e.g. by a second MainActivity) must not, because its files belong to the running session.
+     */
+    fun claimStartupCleanup(): Boolean = startupCleanupClaimed.compareAndSet(false, true)
 
     val imageRepository: ImageRepository by lazy {
         ImageRepositoryImpl(
