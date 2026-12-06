@@ -58,7 +58,7 @@ app/src/main/java/com/kn/jpgtopdf/
 ├── domain/
 │   ├── model/        ImageItem, PdfSettings, ExportOptions, PageLayout, ExportResult, ImageListOps
 │   ├── repository/   ImageRepository, PdfRepository, ExportRepository, SettingsRepository
-│   └── usecase/      LoadImagesUseCase, SortImagesUseCase, CalculatePageLayoutUseCase,
+│   └── usecase/      LoadImagesUseCase, CalculatePageLayoutUseCase,
 │                     GeneratePreviewUseCase, GeneratePdfUseCase, SaveExportUseCase,
 │                     GenerateFileNameUseCase
 ├── data/

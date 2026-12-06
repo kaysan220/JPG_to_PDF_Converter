@@ -36,11 +36,8 @@
     <string name="manage_empty_title">Belum ada gambar</string>
     <string name="manage_empty_description">Tambahkan gambar dari galeri, file, atau kamera.</string>
     <string name="manage_empty_action">Tambah Gambar</string>
-    <string name="manage_action_sort">Urutkan</string>
-    <string name="sort_name_asc">Nama A–Z</string>
-    <string name="sort_name_desc">Nama Z–A</string>
-    <string name="sort_date_asc">Tanggal terlama</string>
-    <string name="sort_date_desc">Tanggal terbaru</string>
+    <string name="manage_action_view_list">Tampilan daftar</string>
+    <string name="manage_action_view_grid">Tampilan grid</string>
     <string name="manage_item_invalid">Tidak bisa dibaca</string>
     <string name="manage_item_invalid_description">Gambar %1$d, tidak bisa dibaca</string>
     <string name="leave_title">Tinggalkan dan buang proyek?</string>

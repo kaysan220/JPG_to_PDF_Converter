@@ -16,7 +16,11 @@ import coil3.request.transformations
 import coil3.size.Size
 import coil3.transform.Transformation
 import com.kn.jpgtopdf.R
-import com.kn.jpgtopdf.databinding.ItemImageBinding
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import com.google.android.material.button.MaterialButton
+import com.kn.jpgtopdf.ui.ViewMode
 import com.kn.jpgtopdf.domain.model.ImageItem
 
 /**
@@ -52,6 +56,11 @@ class ImageAdapter(
     private class DragState(val id: String, val from: Int, var cells: List<Cell>)
 
     private var drag: DragState? = null
+
+    /** Grid or list rows; set before the adapter is attached (the RecyclerView is rebuilt on a switch). */
+    var viewMode: ViewMode = ViewMode.GRID
+
+    override fun getItemViewType(position: Int): Int = viewMode.ordinal
 
     fun submitImages(images: List<ImageItem>) {
         if (drag != null) return // Resubmitted by the caller when the drag ends.
@@ -92,7 +101,8 @@ class ImageAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val holder = ViewHolder(ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        val layout = if (viewType == ViewMode.LIST.ordinal) R.layout.item_image_list else R.layout.item_image
+        val holder = ViewHolder(LayoutInflater.from(parent.context).inflate(layout, parent, false))
         holder.setOnRemoveClick { position -> idAt(position)?.let(onRemoveClick) }
         holder.setOnRotateClick { position -> validIdAt(position)?.let(onRotateClick) }
         holder.setOnImageClick { position -> validIdAt(position)?.let(onImageClick) }
@@ -130,18 +140,26 @@ class ImageAdapter(
         }
     }
 
-    class ViewHolder(private val binding: ItemImageBinding) : RecyclerView.ViewHolder(binding.root) {
+    /** Serves both row layouts: they share the same view ids; only the list row has a name. */
+    class ViewHolder(private val root: View) : RecyclerView.ViewHolder(root) {
+
+        private val imageThumbnail: ImageView = root.findViewById(R.id.image_thumbnail)
+        private val textInvalid: TextView = root.findViewById(R.id.text_invalid)
+        private val textNumber: TextView = root.findViewById(R.id.text_number)
+        private val textName: TextView? = root.findViewById(R.id.text_name)
+        private val buttonRemove: MaterialButton = root.findViewById(R.id.button_remove)
+        private val buttonRotate: MaterialButton = root.findViewById(R.id.button_rotate)
 
         fun setOnRemoveClick(onClick: (position: Int) -> Unit) {
-            binding.buttonRemove.setOnClickListener { onClick(bindingAdapterPosition) }
+            buttonRemove.setOnClickListener { onClick(bindingAdapterPosition) }
         }
 
         fun setOnRotateClick(onClick: (position: Int) -> Unit) {
-            binding.buttonRotate.setOnClickListener { onClick(bindingAdapterPosition) }
+            buttonRotate.setOnClickListener { onClick(bindingAdapterPosition) }
         }
 
         fun setOnImageClick(onClick: (position: Int) -> Unit) {
-            binding.root.setOnClickListener { onClick(bindingAdapterPosition) }
+            root.setOnClickListener { onClick(bindingAdapterPosition) }
         }
 
         fun bind(cell: Cell) {
@@ -151,11 +169,11 @@ class ImageAdapter(
         }
 
         private fun bindValidity(isValid: Boolean) {
-            binding.imageThumbnail.alpha = if (isValid) 1f else INVALID_ALPHA
-            binding.textInvalid.isVisible = !isValid
-            binding.buttonRotate.isEnabled = isValid
+            imageThumbnail.alpha = if (isValid) 1f else INVALID_ALPHA
+            textInvalid.isVisible = !isValid
+            buttonRotate.isEnabled = isValid
             // Also removes the ripple, so an invalid cell does not look tappable.
-            binding.root.isClickable = isValid
+            root.isClickable = isValid
         }
 
         /**
@@ -165,7 +183,7 @@ class ImageAdapter(
          * (same item only), so rotating does not flash an empty cell.
          */
         fun bindThumbnail(image: ImageItem, keepCurrent: Boolean) {
-            val view = binding.imageThumbnail
+            val view = imageThumbnail
             if (!image.isValid) {
                 // Unreadable or unsupported file: never handed to the decoder.
                 view.dispose()
@@ -180,16 +198,17 @@ class ImageAdapter(
         }
 
         fun bindNumber(cell: Cell) {
-            val context = binding.root.context
+            val context = root.context
             val number = cell.number
-            binding.textNumber.text = context.getString(R.string.manage_item_number, number)
-            binding.imageThumbnail.contentDescription = context.getString(
+            textNumber.text = context.getString(R.string.manage_item_number, number)
+            textName?.text = cell.image.displayName.orEmpty()
+            imageThumbnail.contentDescription = context.getString(
                 if (cell.image.isValid) R.string.manage_item_description else R.string.manage_item_invalid_description,
                 number
             )
-            binding.buttonRemove.contentDescription =
+            buttonRemove.contentDescription =
                 context.getString(R.string.manage_remove_description, number)
-            binding.buttonRotate.contentDescription =
+            buttonRotate.contentDescription =
                 context.getString(R.string.manage_rotate_description, number)
         }
     }

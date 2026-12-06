@@ -16,7 +16,6 @@ Build sukses tidak otomatis membuktikan fitur benar. Uji di perangkat tetap dipe
 | `fitImage` | CONTAIN & COVER: gambar lebih lebar/lebih tinggi dari sel, rasio sama, posisi di tengah |
 | Validasi pengaturan | Area isi < 20 mm ditolak; Kustom di luar 50–1000 mm ditolak |
 | `GenerateFileNameUseCase` | Format waktu tetap (Clock disuntik); `_001`; ≥ 1000 → `_0001`; karakter terlarang; nama kosong; `.pdf` tidak digandakan; panjang > 100 dipotong |
-| `SortImagesUseCase` | Nama & tanggal naik/turun; nama/tanggal null di akhir; stabil untuk nilai sama |
 | `ImageListOps` | Pindah item, hapus, tambah, putar (0→90→180→270→0) |
 | ViewModel | Alur state utama dengan repository palsu + `kotlinx-coroutines-test` |
 
@@ -34,7 +33,7 @@ Toleransi perbandingan float: `0.01f`.
 | Impor | 1 & banyak gambar; JPG/PNG/WebP; galeri & file |
 | Kamera | Foto resolusi penuh; batal ambil foto; rotasi layar saat kamera terbuka |
 | Validasi | File rusak ditandai, tidak crash |
-| Kelola | Tambah, hapus + urungkan, seret, urutkan, putar |
+| Kelola | Tambah, hapus + urungkan, seret, ganti Grid/List, putar |
 | EXIF | Foto potret kamera tidak miring di thumbnail, pratinjau, dan PDF |
 | Layout & margin | Hasil PDF sama dengan pratinjau |
 | Orientasi | Potret, Lanskap, Otomatis dengan gambar campuran |

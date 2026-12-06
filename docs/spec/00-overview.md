@@ -24,11 +24,11 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 |---|---|---|
 | F01 | Impor | Galeri (Photo Picker) atau file manager, banyak gambar |
 | F02 | Kamera | Kamera sistem, resolusi penuh |
-| F03 | Daftar gambar | Grid thumbnail bernomor + jumlah |
+| F03 | Daftar gambar | Grid atau List, thumbnail bernomor + jumlah |
 | F04 | Tambah | Tambah ke sesi berjalan |
 | F05 | Hapus | Hapus dari sesi |
 | F06 | Ubah urutan | Drag & drop |
-| F07 | Urutkan | Nama / tanggal, naik / turun |
+| F07 | ~~Urutkan~~ (dihapus, D32) | Diganti toggle Grid/List di Kelola |
 | F08 | Putar 90° | Perbaiki orientasi |
 | F09 | Rotasi EXIF | Otomatis |
 | F10 | Ukuran halaman | A3, A4, A5, F4, Letter, Legal, Sesuai Gambar, Kustom |

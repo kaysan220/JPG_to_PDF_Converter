@@ -21,6 +21,7 @@ import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
 import coil3.load
 import coil3.request.transformations
 import coil3.size.Scale
@@ -31,11 +32,11 @@ import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.DialogImageViewerBinding
 import com.kn.jpgtopdf.databinding.FragmentManageBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
-import com.kn.jpgtopdf.domain.usecase.SortOrder
 import com.kn.jpgtopdf.ui.ImageSourceLauncher
 import com.kn.jpgtopdf.ui.SessionEvent
 import com.kn.jpgtopdf.ui.SessionState
 import com.kn.jpgtopdf.ui.SessionViewModel
+import com.kn.jpgtopdf.ui.ViewMode
 import kotlinx.coroutines.launch
 
 class ManageFragment : Fragment(R.layout.fragment_manage) {
@@ -70,27 +71,29 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         override fun handleOnBackPressed() = showLeaveDialog()
     }
 
-    // Last value applied to the Sort menu item; the menu is invalidated only when it changes.
-    private var isSortEnabled = false
+    // Mode currently applied to the list; null until the view is set up.
+    private var appliedMode: ViewMode? = null
 
-    private val sortMenu = object : MenuProvider {
+    private val viewModeMenu = object : MenuProvider {
         override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
             menuInflater.inflate(R.menu.menu_manage, menu)
         }
 
+        // The icon shows the mode that a tap switches to.
         override fun onPrepareMenu(menu: Menu) {
-            menu.findItem(R.id.action_sort)?.isEnabled = isSortEnabled
+            val item = menu.findItem(R.id.action_view_mode) ?: return
+            if (appliedMode == ViewMode.LIST) {
+                item.setIcon(R.drawable.ic_view_grid)
+                item.setTitle(R.string.manage_action_view_grid)
+            } else {
+                item.setIcon(R.drawable.ic_view_list)
+                item.setTitle(R.string.manage_action_view_list)
+            }
         }
 
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-            val order = when (menuItem.itemId) {
-                R.id.sort_name_asc -> SortOrder.NAME_ASC
-                R.id.sort_name_desc -> SortOrder.NAME_DESC
-                R.id.sort_date_asc -> SortOrder.DATE_ASC
-                R.id.sort_date_desc -> SortOrder.DATE_DESC
-                else -> return false // Includes the parent item, which only opens the submenu.
-            }
-            session.sort(order)
+            if (menuItem.itemId != R.id.action_view_mode) return false
+            session.toggleViewMode()
             return true
         }
     }
@@ -118,11 +121,11 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentManageBinding.bind(view)
 
+        appliedMode = null
         binding.recyclerImages.apply {
-            layoutManager = GridLayoutManager(requireContext(), spanCount())
-            adapter = this@ManageFragment.adapter
             setHasFixedSize(true)
         }
+        applyViewMode(session.viewMode.value)
         itemTouchHelper = ItemTouchHelper(ImageDragCallback(adapter, ::onImageDropped))
             .also { it.attachToRecyclerView(binding.recyclerImages) }
 
@@ -134,12 +137,13 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         findNavController().addOnDestinationChangedListener(titleListener)
 
         // Removed automatically when the view is destroyed.
-        requireActivity().addMenuProvider(sortMenu, viewLifecycleOwner, Lifecycle.State.RESUMED)
+        requireActivity().addMenuProvider(viewModeMenu, viewLifecycleOwner, Lifecycle.State.RESUMED)
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, leaveCallback)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { session.state.collect(::render) }
+                launch { session.viewMode.collect(::applyViewMode) }
                 // Collected here too, so events raised on this screen are never left in the
                 // buffer for Home (the channel delivers each event to one collector only).
                 launch {
@@ -191,12 +195,25 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         if (invalidCount > 0) {
             binding.textInvalidInfo.text = getString(R.string.manage_invalid_info, invalidCount)
         }
+    }
 
-        val sortEnabled = state.images.size > 1
-        if (sortEnabled != isSortEnabled) {
-            isSortEnabled = sortEnabled
-            requireActivity().invalidateMenu()
+    /**
+     * Switches the list between grid and one-column rows. Keeps the first visible item in view
+     * and resets the adapter so rows are inflated with the other layout.
+     */
+    private fun applyViewMode(mode: ViewMode) {
+        if (mode == appliedMode) return
+        val list = binding.recyclerImages
+        val firstVisible = (list.layoutManager as? LinearLayoutManager)?.findFirstVisibleItemPosition() ?: 0
+        appliedMode = mode
+        adapter.viewMode = mode
+        list.layoutManager = when (mode) {
+            ViewMode.GRID -> GridLayoutManager(requireContext(), spanCount())
+            ViewMode.LIST -> LinearLayoutManager(requireContext())
         }
+        list.adapter = adapter
+        if (firstVisible > 0) list.scrollToPosition(firstVisible)
+        requireActivity().invalidateMenu()
     }
 
     /**

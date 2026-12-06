@@ -18,7 +18,6 @@ import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.StoredSettings
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
-import com.kn.jpgtopdf.domain.usecase.SortOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -713,37 +712,34 @@ class SessionViewModelTest {
         assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
     }
 
-    // --- Sort ---
+    // --- View mode ---
 
     @Test
-    fun sort_reordersByName() = runTest(dispatcher) {
-        // The fake repository gives every item the same name, so start from a saved list instead.
-        val items = listOf(
-            sampleItem(id = "a", uri = "content://x/a").copy(displayName = "img10.jpg"),
-            sampleItem(id = "b", uri = "content://x/b").copy(displayName = "img2.jpg"),
-            sampleItem(id = "c", uri = "content://x/c").copy(displayName = "IMG1.jpg")
-        )
-        val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
-        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+    fun viewMode_startsAsGrid_andToggles() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        assertEquals(ViewMode.GRID, vm.viewMode.value)
 
-        vm.sort(SortOrder.NAME_ASC)
-        assertEquals(listOf("content://x/c", "content://x/b", "content://x/a"), vm.uris())
-        vm.sort(SortOrder.NAME_DESC)
-        assertEquals(listOf("content://x/a", "content://x/b", "content://x/c"), vm.uris())
+        vm.toggleViewMode()
+        assertEquals(ViewMode.LIST, vm.viewMode.value)
+        vm.toggleViewMode()
+        assertEquals(ViewMode.GRID, vm.viewMode.value)
     }
 
     @Test
-    fun sort_isSavedToSavedStateHandle() = runTest(dispatcher) {
-        val items = listOf(
-            sampleItem(id = "a", uri = "content://x/1").copy(dateTaken = 2_000L),
-            sampleItem(id = "b", uri = "content://x/2").copy(dateTaken = 1_000L)
-        )
-        val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
+    fun viewMode_isSavedToSavedStateHandle() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
         val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        vm.toggleViewMode()
 
-        vm.sort(SortOrder.DATE_ASC)
         val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
-        assertEquals(listOf("content://x/2", "content://x/1"), restored.uris())
+        assertEquals(ViewMode.LIST, restored.viewMode.value)
+    }
+
+    @Test
+    fun viewMode_unknownSavedValue_fallsBackToGrid() = runTest(dispatcher) {
+        val handle = SavedStateHandle(mapOf("session_view_mode" to "CAROUSEL"))
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        assertEquals(ViewMode.GRID, vm.viewMode.value)
     }
 
     // --- Rotate ---

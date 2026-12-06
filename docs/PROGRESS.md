@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.3 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.4 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -59,7 +59,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T6.3 | Dark mode & konsistensi visual | ✅ |
 | T8.2 | Kelola: dialog tinggalkan proyek + simpan draft | ✅ |
 | T8.1 | Beranda: "Draft (jumlah foto)" | ✅ |
-| T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ⬜ |
+| T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ✅ |
 | T8.4 | Kelola: pratinjau foto dengan hapus & geser | ⬜ |
 | T8.5 | Kamera beruntun dengan CameraX | ⬜ |
 | T8.8 | Pengaturan: editor foto (crop, putar, hapus, geser, tambah) | ⬜ |
@@ -77,6 +77,13 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.3 — Kelola: tampilan Grid/List menggantikan Urutkan — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL (satu eksekusi gabungan).
+- Yang dikerjakan: menu Urutkan, `SortImagesUseCase`, `SortOrder`, `SessionViewModel.sort`, `ic_sort`, dan string urutkan dihapus. Ditambah `ViewMode { GRID, LIST }` + `SessionViewModel.viewMode`/`toggleViewMode()` (disimpan di `SavedStateHandle`, kunci `session_view_mode`). `ImageAdapter` punya dua tipe tampilan (`item_image` / `item_image_list`, id view sama, satu `ViewHolder` berbasis `findViewById`). `ManageFragment.applyViewMode` mengganti LayoutManager (Grid/Linear), mempertahankan item pertama yang terlihat, dan memperbarui ikon menu (menunjukkan mode tujuan). `ImageDragCallback` tidak diubah (sudah 4 arah, jalan di List).
+- Test: `SessionViewModelTest` — toggle, bertahan setelah recreate, nilai tersimpan tak dikenal → GRID. `SortImagesUseCaseTest` dihapus dan 2 test `sort_*` diganti.
+- File: `ui/SessionViewModel.kt`, `ui/manage/ManageFragment.kt`, `ui/manage/ImageAdapter.kt`, `res/menu/menu_manage.xml`, `res/layout/item_image_list.xml` (baru), `res/drawable/ic_view_grid.xml` & `ic_view_list.xml` (baru), `res/values/strings.xml`, `dimens.xml`, `SessionViewModelTest.kt`; spesifikasi `00-overview`, `01-architecture`, `04-ui`, `05-testing`.
+- Catatan: uji manual di emulator **belum dijalankan** (butuh impor foto lewat picker); toggle, seret di List, dan rotasi hanya tertutup build + unit test.
 
 ### T8.1 — Beranda: "Draft (jumlah foto)" — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

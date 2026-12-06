@@ -2,24 +2,10 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!-- Icon and title are set in code: they show the mode that a tap switches to. -->
     <item
-        android:id="@+id/action_sort"
-        android:icon="@drawable/ic_sort"
-        android:title="@string/manage_action_sort"
-        app:showAsAction="ifRoom">
-        <menu>
-            <item
-                android:id="@+id/sort_name_asc"
-                android:title="@string/sort_name_asc" />
-            <item
-                android:id="@+id/sort_name_desc"
-                android:title="@string/sort_name_desc" />
-            <item
-                android:id="@+id/sort_date_asc"
-                android:title="@string/sort_date_asc" />
-            <item
-                android:id="@+id/sort_date_desc"
-                android:title="@string/sort_date_desc" />
-        </menu>
-    </item>
+        android:id="@+id/action_view_mode"
+        android:icon="@drawable/ic_view_list"
+        android:title="@string/manage_action_view_list"
+        app:showAsAction="ifRoom" />
 </menu>

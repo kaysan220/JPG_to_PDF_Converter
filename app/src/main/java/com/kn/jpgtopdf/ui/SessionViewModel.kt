@@ -22,8 +22,6 @@ import com.kn.jpgtopdf.domain.repository.NoDraftRepository
 import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
-import com.kn.jpgtopdf.domain.usecase.SortImagesUseCase
-import com.kn.jpgtopdf.domain.usecase.SortOrder
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -69,6 +67,9 @@ sealed interface SessionEvent {
     data object DraftOpened : SessionEvent
 }
 
+/** Layout of the image list in Kelola. */
+enum class ViewMode { GRID, LIST }
+
 /**
  * Session shared by all screens, scoped to the nav graph:
  * `by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }`.
@@ -86,10 +87,23 @@ class SessionViewModel(
     private val loadImages: LoadImagesUseCase,
     private val tempFiles: TempFileRepository,
     private val settingsRepository: SettingsRepository,
-    private val draftRepository: DraftRepository = NoDraftRepository,
-    // Stateless and dependency-free, so a default instance is enough.
-    private val sortImages: SortImagesUseCase = SortImagesUseCase()
+    private val draftRepository: DraftRepository = NoDraftRepository
 ) : ViewModel() {
+
+    private val _viewMode = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_VIEW_MODE)?.let { name -> ViewMode.entries.firstOrNull { it.name == name } }
+            ?: ViewMode.GRID
+    )
+
+    /** How Kelola shows the images; survives rotation and process death. */
+    val viewMode: StateFlow<ViewMode> = _viewMode.asStateFlow()
+
+    /** Switches between [ViewMode.GRID] and [ViewMode.LIST]. */
+    fun toggleViewMode() {
+        val next = if (_viewMode.value == ViewMode.GRID) ViewMode.LIST else ViewMode.GRID
+        _viewMode.value = next
+        savedStateHandle[KEY_VIEW_MODE] = next.name
+    }
 
     private val _state = MutableStateFlow(
         SessionState(images = savedStateHandle.get<String>(KEY_IMAGES)?.let(ImageItemsCodec::decode).orEmpty())
@@ -404,14 +418,6 @@ class SessionViewModel(
     }
 
     /**
-     * Reorders the whole list by [order]. Images loaded by an import still running are
-     * appended afterwards, unsorted.
-     */
-    fun sort(order: SortOrder) {
-        updateImages { sortImages(it, order) }
-    }
-
-    /**
      * Rotates image [id] a further 90° clockwise (`userRotation` 0 → 90 → 180 → 270 → 0).
      * Unknown ids are ignored.
      */
@@ -564,6 +570,7 @@ class SessionViewModel(
         const val KEY_EXPORT_MODE = "session_export_mode"
         const val KEY_QUALITY = "session_quality"
         const val KEY_FROM_DRAFT = "session_from_draft"
+        const val KEY_VIEW_MODE = "session_view_mode"
     }
 }
 

@@ -11,6 +11,7 @@
     <!-- Manage: grid spacing is applied as RecyclerView padding + item margin (4 + 4 = 8dp gap) -->
     <dimen name="manage_grid_spacing">4dp</dimen>
     <dimen name="manage_thumbnail_height">176dp</dimen>
+    <dimen name="manage_list_thumbnail_size">64dp</dimen>
     <dimen name="manage_badge_min_size">24dp</dimen>
     <dimen name="manage_badge_padding">6dp</dimen>
     <dimen name="manage_badge_padding_vertical">2dp</dimen>
