@@ -5,4 +5,8 @@
     <cache-path
         name="camera"
         path="camera/" />
+    <!-- Export results (PDF / ZIP) for sharing: cache/export/. Path must match TempFileManager.EXPORT_DIR. -->
+    <cache-path
+        name="export"
+        path="export/" />
 </paths>

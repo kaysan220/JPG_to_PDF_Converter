@@ -64,7 +64,9 @@ data class ExportUiState(
     /** Non-null while the result is being copied to the chosen document or folder. */
     val saveProgress: SaveProgress? = null,
     /** **Simpan** is shown: the result can be saved (one document, or a folder in folder mode). */
-    val canSave: Boolean = false
+    val canSave: Boolean = false,
+    /** **Bagikan** is shown: there is a result in `cache/export/` to share. */
+    val canShare: Boolean = false
 ) {
     val isGenerating: Boolean get() = phase is ExportPhase.Generating
 
@@ -88,6 +90,12 @@ sealed interface ExportEvent {
 
     /** Saving into a folder finished; at least one file was written ([saved] > 0). */
     data class FolderSaved(val saved: Int, val failed: Int) : ExportEvent
+
+    /**
+     * Open the share sheet for [filePaths] (absolute paths in `cache/export/`, in result order),
+     * all of type [mimeType]. One path → a single file, several → multiple files.
+     */
+    data class Share(val filePaths: List<String>, val mimeType: String) : ExportEvent
 }
 
 /**
@@ -143,7 +151,8 @@ class ExportViewModel(
         canSave = phase is ExportPhase.Done && (
             saveExport.documentFor(mode, phase.filePaths) != null ||
                 saveExport.folderFilesFor(mode, phase.filePaths) != null
-            )
+            ),
+        canShare = phase is ExportPhase.Done && phase.filePaths.isNotEmpty()
     )
 
     fun onModeSelected(mode: ExportMode) {
@@ -253,6 +262,19 @@ class ExportViewModel(
                 saving.value = null
             }
         }
+    }
+
+    /**
+     * **Bagikan**: asks the screen to share the current result — the PDF (SINGLE_PDF), every PDF
+     * (SEPARATE_TO_FOLDER) or the ZIP (SEPARATE_TO_ZIP). Ignored without a result.
+     */
+    fun onShareClicked() {
+        val done = phase.value as? ExportPhase.Done ?: return
+        if (done.filePaths.isEmpty()) return
+        val mimeType =
+            if (session.exportMode.value == ExportMode.SEPARATE_TO_ZIP) SaveExportUseCase.MIME_ZIP
+            else SaveExportUseCase.MIME_PDF
+        _events.trySend(ExportEvent.Share(done.filePaths, mimeType))
     }
 
     /** The document for the current result, or null if there is nothing to save as one file. */

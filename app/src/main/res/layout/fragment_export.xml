@@ -180,6 +180,16 @@
                         android:text="@string/action_save"
                         app:icon="@drawable/ic_save" />
 
+                    <!-- Shares the result (PDF, all PDFs, or ZIP) through the system share sheet. -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_share"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/spacing_small"
+                        android:text="@string/action_share"
+                        app:icon="@drawable/ic_share" />
+
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>

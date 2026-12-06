@@ -522,4 +522,63 @@ class ExportViewModelTest {
         vm.onSaveTargetChosen("content://docs/1")
         assertTrue(disk.copyCalls.isEmpty())
     }
+
+    // --- share ---
+
+    @Test
+    fun share_notAvailableBeforeAResult() {
+        val events = collectEvents()
+        assertFalse(state.canShare)
+        vm.onShareClicked()
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun share_singlePdf_sharesThePdf() {
+        val events = collectEvents()
+        vm.onGenerateClicked()
+        assertTrue(state.canShare)
+        vm.onShareClicked()
+        assertEquals(listOf(ExportEvent.Share(done().filePaths, "application/pdf")), events)
+        assertEquals(1, done().filePaths.size)
+    }
+
+    @Test
+    fun share_folder_sharesEveryPdfInOrder() {
+        val events = collectEvents()
+        generateFolder()
+        assertTrue(state.canShare)
+        vm.onShareClicked()
+        val share = events.single() as ExportEvent.Share
+        assertEquals("application/pdf", share.mimeType)
+        assertEquals(folderNames, share.filePaths.map { it.substringAfterLast('/').substringAfterLast('\\') })
+    }
+
+    @Test
+    fun share_zip_sharesTheArchive() {
+        val events = collectEvents()
+        vm.onModeSelected(ExportMode.SEPARATE_TO_ZIP)
+        vm.onNameChanged("Laporan")
+        vm.onGenerateClicked()
+        vm.onShareClicked()
+        val share = events.single() as ExportEvent.Share
+        assertEquals("application/zip", share.mimeType)
+        assertEquals(listOf("Laporan.zip"), share.filePaths.map { it.substringAfterLast('/').substringAfterLast('\\') })
+    }
+
+    @Test
+    fun share_afterResultDiscardedOrWhileGenerating_isIgnored() {
+        val events = collectEvents()
+        vm.onGenerateClicked()
+        vm.onQualitySelected(Quality.SMALL)
+        assertFalse(state.canShare)
+        vm.onShareClicked()
+
+        pdf.millisPerPage = 1000
+        vm.onGenerateClicked()
+        assertTrue(state.isGenerating)
+        assertFalse(state.canShare)
+        vm.onShareClicked()
+        assertTrue(events.isEmpty())
+    }
 }

@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T5.5
+**Task berikutnya:** T5.6
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -48,7 +48,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T5.2 | Layar Ekspor: buat PDF, progres, batal | ✅ |
 | T5.3 | Simpan satu PDF / ZIP | ✅ |
 | T5.4 | Simpan ke folder | ✅ |
-| T5.5 | Bagikan | ⬜ |
+| T5.5 | Bagikan | ✅ |
 | T5.6 | Mulai Baru & bersihkan cache | ⬜ |
 | T6.1 | Empty/loading/error state | ⬜ |
 | T6.2 | Pemulihan process death | ⬜ |
@@ -59,6 +59,27 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T5.5 — Bagikan — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 307 test, 0 gagal (+5). `ExportViewModelTest`: `share_notAvailableBeforeAResult`, `share_singlePdf_sharesThePdf` (1 path, `application/pdf`), `share_folder_sharesEveryPdfInOrder` (`_001…_003`, `application/pdf`), `share_zip_sharesTheArchive` (`Laporan.zip`, `application/zip`), `share_afterResultDiscardedOrWhileGenerating_isIgnored`.
+- Uji manual (emulator API 37, 2 gambar valid + 1 tidak valid, kualitas Tinggi):
+  - Mode **folder** → kartu hasil menampilkan **Simpan** dan **Bagikan** → share sheet sistem "Sharing 2 files", `JPG to PDF-…_001.pdf` + 1 file lagi ✅ (`ACTION_SEND_MULTIPLE`; nama terbaca lewat FileProvider = grant URI berfungsi).
+  - Mode **ZIP** → share sheet "Sharing 1 file", `JPG to PDF-….zip` ✅ (`ACTION_SEND`). Target yang tersedia: Quick Share, Gmail, Drive, Bluetooth.
+  - Gmail dan Quick Share terbuka dari share sheet, tetapi berhenti di layar setup karena emulator **tidak punya akun Google**. Pengiriman sampai ke aplikasi tujuan **belum terverifikasi**.
+  - `logcat -b crash` tanpa entri aplikasi; tidak ada `Permission Denial`/`SecurityException` ✅.
+- **Keputusan pengguna (2026-12-06):** bukti di atas (share sheet terbuka dengan file yang benar, tanpa error izin) diterima untuk T5.5. Uji berbagi ke **2 aplikasi nyata (mis. WhatsApp dan Drive)** dipindah ke **T7.1** dan dilakukan di HP asli.
+- File diubah (daftar "File"): `ui/export/ExportViewModel.kt` (`onShareClicked`, event `Share(filePaths, mimeType)`, `ExportUiState.canShare`), `ui/export/ExportFragment.kt` (`share()`: URI FileProvider, `ACTION_SEND`/`ACTION_SEND_MULTIPLE`, `ClipData` + `FLAG_GRANT_READ_URI_PERMISSION`, `createChooser`), `res/xml/file_paths.xml` (`<cache-path name="export" path="export/">`).
+- File diubah di luar daftar "File" (alasan teknis):
+  - `res/layout/fragment_export.xml`: tombol `button_share` di kartu hasil (`spec/04-ui.md`, layar Ekspor: "tombol Simpan dan Bagikan").
+  - `res/drawable/ic_share.xml`: ikon tombol (Material Symbols "share").
+  - `res/values/strings.xml`: `action_share`, `export_share_chooser`, `export_share_no_app`, `export_share_failed`.
+  - Test: `ExportViewModelTest.kt` (+5 test).
+- Catatan:
+  - **Alur:** Bagikan → `ExportViewModel.onShareClicked` → event `Share` (daftar path dari hasil `Done`, MIME `application/zip` untuk mode ZIP, selain itu `application/pdf`) → Fragment membuat Intent.
+  - **Grant:** semua URI dimasukkan ke `ClipData` agar izin baca ikut diteruskan lewat chooser ke aplikasi tujuan (termasuk `ACTION_SEND_MULTIPLE`).
+  - **Gagal:** path di luar `cache/export/` → Snackbar `export_share_failed`; tidak ada aplikasi → `export_share_no_app`.
+  - Bagikan tetap aktif saat menyimpan (hanya membaca file cache).
 
 ### T5.4 — Simpan ke folder — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

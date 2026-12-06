@@ -1,11 +1,15 @@
 package com.kn.jpgtopdf.ui.export
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.format.Formatter
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.core.content.FileProvider
 import androidx.core.view.children
 import androidx.core.view.isVisible
 import androidx.core.widget.TextViewCompat
@@ -28,6 +32,7 @@ import com.kn.jpgtopdf.domain.model.Quality
 import com.kn.jpgtopdf.domain.usecase.SaveExportUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Export screen. It is drawn from [ExportViewModel.state] only; user input goes to the ViewModel.
@@ -80,6 +85,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         binding.buttonGenerate.setOnClickListener { viewModel.onGenerateClicked() }
         binding.buttonCancel.setOnClickListener { viewModel.onCancelClicked() }
         binding.buttonSave.setOnClickListener { viewModel.onSaveClicked() }
+        binding.buttonShare.setOnClickListener { viewModel.onShareClicked() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -111,6 +117,40 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
                 if (event.failed == 0) getString(R.string.export_folder_saved, event.saved)
                 else getString(R.string.export_folder_partial, event.saved, event.failed)
             )
+            is ExportEvent.Share -> share(event.filePaths, event.mimeType)
+        }
+    }
+
+    /**
+     * Opens the share sheet for the cache files at [filePaths] through [FileProvider]
+     * (`cache/export/`, see `res/xml/file_paths.xml`): ACTION_SEND for one file,
+     * ACTION_SEND_MULTIPLE for several, with read access granted to the receiving app.
+     */
+    private fun share(filePaths: List<String>, mimeType: String) {
+        val context = requireContext()
+        val uris = try {
+            filePaths.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", File(it)) }
+        } catch (_: IllegalArgumentException) {
+            // Path outside the shared folders.
+            showMessage(R.string.export_share_failed)
+            return
+        }
+        val first = uris.firstOrNull() ?: return
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, first)
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris))
+        }
+        send.type = mimeType
+        // ClipData carries the read grant for every URI through the chooser to the chosen app.
+        send.clipData = ClipData.newRawUri(null, first).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.export_share_chooser)))
+        } catch (_: ActivityNotFoundException) {
+            showMessage(R.string.export_share_no_app)
         }
     }
 
@@ -147,6 +187,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
             renderPhase(state.phase)
 
+            binding.buttonShare.isVisible = state.canShare
             binding.buttonSave.isVisible = state.canSave
             binding.buttonSave.isEnabled = !state.isSaving
             val progress = state.saveProgress
