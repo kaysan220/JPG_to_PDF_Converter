@@ -46,7 +46,6 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
     private val adapter = ImageAdapter(
         onRemoveClick = { id -> session.removeImage(id) },
-        onRotateClick = { id -> session.rotateImage(id) },
         onImageClick = ::openViewer
     )
 

@@ -30,10 +30,10 @@ import com.kn.jpgtopdf.domain.model.ImageItem
  * Grid of session images. Display only: the list is never modified here,
  * every change comes from `SessionViewModel` through [submitImages].
  * Clicks only report the image id; [onRemoveClick] goes to `SessionViewModel.removeImage`,
- * [onRotateClick] to `SessionViewModel.rotateImage`, [onImageClick] opens the viewer.
+ * [onImageClick] opens the viewer. Rotation is done in the editor, not here.
  *
  * Invalid images (`isValid = false`) are never decoded: the cell is dimmed and shows a warning,
- * the rotate button is disabled and tapping the cell does nothing. They can still be removed.
+ * and tapping the cell does nothing. They can still be removed.
  *
  * Thumbnails are shown with `ImageItem.totalRotation`. Coil's own EXIF handling is turned off
  * in `JpgToPdfApp`, so the rotation always comes from the session metadata (the same values
@@ -46,7 +46,6 @@ import com.kn.jpgtopdf.domain.model.ImageItem
  */
 class ImageAdapter(
     private val onRemoveClick: (id: String) -> Unit,
-    private val onRotateClick: (id: String) -> Unit,
     private val onImageClick: (id: String) -> Unit
 ) : ListAdapter<ImageAdapter.Cell, ImageAdapter.ViewHolder>(CellDiff) {
 
@@ -107,7 +106,6 @@ class ImageAdapter(
         val layout = if (viewType == ViewMode.LIST.ordinal) R.layout.item_image_list else R.layout.item_image
         val holder = ViewHolder(LayoutInflater.from(parent.context).inflate(layout, parent, false))
         holder.setOnRemoveClick { position -> idAt(position)?.let(onRemoveClick) }
-        holder.setOnRotateClick { position -> validIdAt(position)?.let(onRotateClick) }
         holder.setOnImageClick { position -> validIdAt(position)?.let(onImageClick) }
         return holder
     }
@@ -151,14 +149,9 @@ class ImageAdapter(
         private val textNumber: TextView = root.findViewById(R.id.text_number)
         private val textName: TextView? = root.findViewById(R.id.text_name)
         private val buttonRemove: MaterialButton = root.findViewById(R.id.button_remove)
-        private val buttonRotate: MaterialButton = root.findViewById(R.id.button_rotate)
 
         fun setOnRemoveClick(onClick: (position: Int) -> Unit) {
             buttonRemove.setOnClickListener { onClick(bindingAdapterPosition) }
-        }
-
-        fun setOnRotateClick(onClick: (position: Int) -> Unit) {
-            buttonRotate.setOnClickListener { onClick(bindingAdapterPosition) }
         }
 
         fun setOnImageClick(onClick: (position: Int) -> Unit) {
@@ -174,7 +167,6 @@ class ImageAdapter(
         private fun bindValidity(isValid: Boolean) {
             imageThumbnail.alpha = if (isValid) 1f else INVALID_ALPHA
             textInvalid.isVisible = !isValid
-            buttonRotate.isEnabled = isValid
             // Also removes the ripple, so an invalid cell does not look tappable.
             root.isClickable = isValid
         }
@@ -217,8 +209,6 @@ class ImageAdapter(
             )
             buttonRemove.contentDescription =
                 context.getString(R.string.manage_remove_description, number)
-            buttonRotate.contentDescription =
-                context.getString(R.string.manage_rotate_description, number)
         }
     }
 

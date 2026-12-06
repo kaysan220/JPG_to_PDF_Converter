@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.6 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.7 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -66,7 +66,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.8b | Editor foto: layar editor (putar kanan/kiri, hapus, geser, buka dari pratinjau) | ✅ |
 | T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ✅ |
 | T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ✅ |
-| T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
+| T8.6 | Kelola: hapus ikon putar di daftar | ✅ |
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ⬜ |
 | T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ⬜ |
 | T8.10 | Ekspor: label "Mode" → "Ekspor" | ⬜ |
@@ -80,6 +80,18 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.6 — Kelola: hapus ikon putar di daftar — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL (tidak ada test baru: sesuai rencana T8.6, uji manual; `SessionViewModelTest` rotasi tetap lulus tanpa perubahan).
+- Yang dikerjakan:
+  - Hapus `button_rotate` dari `item_image.xml` (grid) dan `item_image_list.xml` (list).
+  - `ImageAdapter`: hapus parameter `onRotateClick`, `setOnRotateClick`, binding dan status tombol putar. `PAYLOAD_ROTATION` tetap (dipakai refresh thumbnail setelah rotasi di editor).
+  - `ManageFragment`: hapus `onRotateClick`.
+  - `strings.xml`: hapus `manage_rotate_description` (tak terpakai).
+  - `ic_rotate_right.xml`, `SessionViewModel.rotateImage`, dan `editor_action_rotate_right` dipertahankan (dipakai editor).
+- Dokumen: `04-ui` §3 Kelola (tombol putar dihapus), `00-overview` §3 (F08 ditandai dipindah ke editor, D34).
+- Belum diuji manual: putar di editor lalu cek thumbnail di Kelola (grid & list) dan PDF.
+- File diubah: `res/layout/item_image.xml`, `res/layout/item_image_list.xml`, `ui/manage/ImageAdapter.kt`, `ui/manage/ManageFragment.kt`, `res/values/strings.xml`, `docs/spec/04-ui.md`, `docs/spec/00-overview.md`, `docs/PROGRESS.md`.
 
 ### T8.8d — Editor foto: halaman "Tambah foto" — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 389 test, 0 gagal (+1: `SessionViewModelTest.addImages_afterEdits_appendsAtEnd_andKeepsEarlierEdits`).

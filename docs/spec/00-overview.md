@@ -29,7 +29,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | F05 | Hapus | Hapus dari sesi |
 | F06 | Ubah urutan | Drag & drop |
 | F07 | ~~Urutkan~~ (dihapus, D32) | Diganti toggle Grid/List di Kelola |
-| F08 | Putar 90° | Perbaiki orientasi |
+| F08 | ~~Putar 90° dari daftar~~ (dipindah ke editor, D34) | Putar kanan dan kiri di editor foto (T8.8b) |
 | F09 | Rotasi EXIF | Otomatis |
 | F10 | Ukuran halaman | A3, A4, A5, F4, Letter, Legal, Sesuai Gambar, Kustom |
 | F11 | Orientasi | Potret, Lanskap, Otomatis |
