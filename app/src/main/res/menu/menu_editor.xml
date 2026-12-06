@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <item
+        android:id="@+id/action_rotate_left"
+        android:icon="@drawable/ic_rotate_left"
+        android:title="@string/editor_action_rotate_left"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_rotate_right"
+        android:icon="@drawable/ic_rotate_right"
+        android:title="@string/editor_action_rotate_right"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_delete"
+        android:icon="@drawable/ic_delete"
+        android:title="@string/viewer_action_delete"
+        app:showAsAction="always" />
+</menu>

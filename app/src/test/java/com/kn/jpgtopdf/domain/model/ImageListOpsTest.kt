@@ -108,6 +108,35 @@ class ImageListOpsTest {
         assertEquals(0, ImageListOps.indexAfterRemove(sizeBefore = 3, removedIndex = -4))
     }
 
+    // --- firstImageOnPage ---
+
+    @Test
+    fun firstImageOnPage_onePerPage_isTheImageAtThatIndex() {
+        assertEquals("a", ImageListOps.firstImageOnPage(abc, 0, 1)?.id)
+        assertEquals("c", ImageListOps.firstImageOnPage(abc, 2, 1)?.id)
+    }
+
+    @Test
+    fun firstImageOnPage_severalPerPage_isTheFirstOnThePage() {
+        val five = listOf("a", "b", "c", "d", "e").map { item(it) }
+        assertEquals("c", ImageListOps.firstImageOnPage(five, 1, 2)?.id)
+        assertEquals("e", ImageListOps.firstImageOnPage(five, 1, 4)?.id)
+    }
+
+    @Test
+    fun firstImageOnPage_skipsInvalidImages() {
+        val list = listOf(item("a"), item("bad").copy(isValid = false), item("c"))
+        assertEquals("c", ImageListOps.firstImageOnPage(list, 1, 1)?.id)
+    }
+
+    @Test
+    fun firstImageOnPage_noSuchPage_isNull() {
+        assertEquals(null, ImageListOps.firstImageOnPage(abc, 3, 1))
+        assertEquals(null, ImageListOps.firstImageOnPage(abc, -1, 1))
+        assertEquals(null, ImageListOps.firstImageOnPage(abc, 0, 0))
+        assertEquals(null, ImageListOps.firstImageOnPage(emptyList(), 0, 1))
+    }
+
     // --- move ---
 
     @Test

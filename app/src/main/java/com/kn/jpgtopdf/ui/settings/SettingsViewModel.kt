@@ -6,6 +6,7 @@ import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportResult
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.ImageListOps
 import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
 import com.kn.jpgtopdf.domain.model.Orientation
@@ -167,6 +168,17 @@ class SettingsViewModel(
     }
 
     fun onPreviousPage() = requestedPage.update { (it - 1).coerceAtLeast(0) }
+
+    /**
+     * Id of the (first) image on the preview page now on screen, to open the photo editor there;
+     * null if no page is shown. Unreadable images are not in the PDF, so they are skipped.
+     */
+    fun imageIdOnCurrentPage(): String? {
+        val page = _preview.value.page ?: return null
+        val settings = session.settings.value
+        val perPage = if (settings.pageSize == PageSize.FitToImage) 1 else settings.layout.perPage
+        return ImageListOps.firstImageOnPage(session.state.value.images, page.pageIndex, perPage)?.id
+    }
 
     fun onNextPage() {
         val pageCount = generatedPdf.value?.pageCount ?: return

@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.8b (lalu T8.8c → T8.8d, lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.8c (lalu T8.8d, lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -63,7 +63,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.4 | Kelola: pratinjau foto dengan hapus & geser | ✅ |
 | T8.5 | Kamera beruntun dengan CameraX | ✅ |
 | T8.8a | Editor foto: inti crop (model, CropMath, decoder, PDF/pratinjau, codec, ViewModel) | ✅ |
-| T8.8b | Editor foto: layar editor (putar kanan/kiri, hapus, geser, buka dari pratinjau) | ⬜ |
+| T8.8b | Editor foto: layar editor (putar kanan/kiri, hapus, geser, buka dari pratinjau) | ✅ |
 | T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ⬜ |
 | T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ⬜ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
@@ -80,6 +80,19 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.8b — Editor foto: layar editor — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 388 test, 0 gagal, 0 dilewati (+4: `ImageListOpsTest.firstImageOnPage_*`). Test hapus/urungkan/putar (`SessionViewModelTest`) sudah ada dari T8.4/T8.8a dan tidak diubah.
+- Yang dikerjakan:
+  - **`ImageViewerFragment` dijadikan `open`** (hook: `destinationId`, `menuRes`, `snackbarAnchor`, `onCurrentChanged`, `onToolbarAction`, `updateTitle`, `navigateBack`, `goToPage`; `ViewBinding` diganti `findViewById` agar layout subclass bisa dipakai). Perilaku penampil T8.4 tidak berubah.
+  - **`ui/editor/ImageEditorFragment`** (subclass): toolbar Putar kiri (`rotateLeft`) / Putar kanan (`rotateImage`) / Hapus; bar `‹ n dari N ›` (panah nonaktif di ujung, geser tetap bisa); judul toolbar tetap "Edit foto"; Snackbar Urungkan di atas bar; foto tidak valid tidak diputar; jika foto habis kembali ke Kelola (`popBackStack(manageFragment)`, karena Pengaturan tanpa foto tak berguna).
+  - **Pengaturan:** ketuk halaman pratinjau → `action_settings_to_editor` pada foto di halaman itu (`SettingsViewModel.imageIdOnCurrentPage()` → `ImageListOps.firstImageOnPage`, melewati gambar tidak valid; perPage = 1 untuk Sesuai Gambar, selain itu `layout.perPage`).
+  - Resource baru: `fragment_image_editor.xml`, `menu_editor.xml`, `ic_rotate_left.xml` (cermin `ic_rotate_right`), string `title_editor`, `editor_*`; `nav_graph` (`imageEditorFragment`, `action_settings_to_editor`).
+- Dokumen: `04-ui` §3 Pengaturan. Sisa dokumen T8.8 (`00-overview` §1/§3, `03` §3, D28) tetap di sub-task berikutnya.
+- Uji manual (emulator API 37, 3 foto dari kamera virtual): buka editor dari pratinjau → "1 dari 3" ✅; putar kiri (langit-langit ke kiri) dan putar kanan 2× (ke kanan) ✅; panah › dan swipe → "2 dari 3", "3 dari 3" (› nonaktif) ✅; hapus foto terakhir → "2 dari 2" + Snackbar di atas bar ✅; hapus lalu Urungkan → kembali "1 dari 3" pada foto yang sama (masih terputar) ✅; putar layar ke lanskap → foto, indikator, dan rotasi tetap ✅; kembali ke Pengaturan → pratinjau mengikuti rotasi (halaman lanskap) ✅; Kelola menampilkan thumbnail terputar dan jumlah benar ✅. `logcat -b crash` kosong. Pengaturan emulator (auto-rotate) dikembalikan.
+- Belum diuji: process death di editor; hapus foto terakhir dari editor (jalur ke Kelola); crop belum ada (T8.8c). Thumbnail/penampil belum menampilkan crop (T8.8c).
+- Catatan: Urungkan via alat UI sulit diuji karena latensi ketukan lebih lama dari durasi Snackbar; diuji dengan rangkaian `adb input` satu perintah.
+- File diubah: baru `ui/editor/ImageEditorFragment.kt`, `res/layout/fragment_image_editor.xml`, `res/menu/menu_editor.xml`, `res/drawable/ic_rotate_left.xml`; ubah `ui/viewer/ImageViewerFragment.kt`, `ui/settings/SettingsFragment.kt`, `ui/settings/SettingsViewModel.kt`, `domain/model/ImageListOps.kt`, `res/navigation/nav_graph.xml`, `res/values/strings.xml`, `ImageListOpsTest.kt`; dokumen `04-ui.md`, `PROGRESS.md`.
 
 ### T8.8a — Editor foto: inti crop (tanpa UI) — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 384 test, 0 gagal (+41: `CropMathTest` 21 baru, `ImageItemTest` +5, `CalculatePageLayoutUseCaseTest` +3, `DraftCodecTest` +3, `SessionViewModelTest` +9).

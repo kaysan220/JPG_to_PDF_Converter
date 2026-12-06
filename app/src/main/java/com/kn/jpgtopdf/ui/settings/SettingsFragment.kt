@@ -31,6 +31,7 @@ import com.kn.jpgtopdf.domain.model.SettingsError
 import com.kn.jpgtopdf.domain.model.SettingsValidator
 import com.kn.jpgtopdf.domain.repository.PreviewPage
 import com.kn.jpgtopdf.ui.SessionViewModel
+import com.kn.jpgtopdf.ui.viewer.ImageViewerFragment
 import kotlinx.coroutines.launch
 
 /**
@@ -102,6 +103,17 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         }
         binding.buttonPreviousPage.setOnClickListener { viewModel.onPreviousPage() }
         binding.buttonNextPage.setOnClickListener { viewModel.onNextPage() }
+        binding.imagePreview.setOnClickListener { openEditor() }
+    }
+
+    /** Tapping the preview page opens the photo editor at the photo on that page (T8.8b). */
+    private fun openEditor() {
+        val imageId = viewModel.imageIdOnCurrentPage() ?: return
+        val navController = findNavController()
+        // Ignore a second tap that arrives after navigation has already happened.
+        if (navController.currentDestination?.id == R.id.settingsFragment) {
+            navController.navigate(R.id.action_settings_to_editor, ImageViewerFragment.args(imageId))
+        }
     }
 
     private fun renderPreview(state: PreviewUiState) {

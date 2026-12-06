@@ -5,6 +5,9 @@ import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
 import android.view.View
+import androidx.annotation.IdRes
+import androidx.annotation.LayoutRes
+import androidx.annotation.MenuRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.MenuProvider
 import androidx.fragment.app.Fragment
@@ -20,7 +23,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.BaseTransientBottomBar
 import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
-import com.kn.jpgtopdf.databinding.FragmentImageViewerBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
@@ -38,21 +40,28 @@ import kotlinx.coroutines.launch
  * The current image id and index are saved, so the same photo is shown after rotation and
  * process death. After a deletion the next photo is shown (the previous one if the last was
  * deleted); when none is left the screen closes and Kelola shows the empty state.
+ *
+ * Open so the photo editor (T8.8b, `ImageEditorFragment`) reuses the pager, deletion and undo.
+ * A subclass supplies its own layout (it must contain the views `coordinator` and
+ * `recycler_pages`), toolbar menu and destination id, and may hook [onCurrentChanged],
+ * [updateTitle] and [leave].
  */
-class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
+open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_image_viewer) : Fragment(layoutId) {
 
-    private var _binding: FragmentImageViewerBinding? = null
-    private val binding get() = _binding!!
+    private var coordinator: View? = null
+    private var recyclerPages: RecyclerView? = null
 
-    private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
+    protected val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
 
     private val adapter = ViewerPageAdapter()
     private val snapHelper = PagerSnapHelper()
 
-    // Images as last shown, to find the next photo after a removal.
-    private var shownImages: List<ImageItem> = emptyList()
+    /** Images as last shown, to find the next photo after a removal. */
+    protected var shownImages: List<ImageItem> = emptyList()
+        private set
     private var currentId: String? = null
-    private var currentIndex = -1
+    protected var currentIndex = -1
+        private set
 
     // Image to show once it is back in the list (after Urungkan).
     private var pendingFocusId: String? = null
@@ -60,22 +69,31 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
     private var eventsJob: Job? = null
     private var isLeaving = false
 
-    private val deleteMenu = object : MenuProvider {
+    /** Navigation destination id of this screen (the title is only set while it is current). */
+    @get:IdRes
+    protected open val destinationId: Int get() = R.id.imageViewerFragment
+
+    @get:MenuRes
+    protected open val menuRes: Int get() = R.menu.menu_viewer
+
+    /** The view the undo Snackbar sits above; `null` = bottom of the screen. */
+    protected open val snackbarAnchor: View? get() = null
+
+    /** The photo on screen, or null before the first render. */
+    protected val currentImage: ImageItem? get() = shownImages.firstOrNull { it.id == currentId }
+
+    private val toolbarMenu = object : MenuProvider {
         override fun onCreateMenu(menu: Menu, menuInflater: MenuInflater) {
-            menuInflater.inflate(R.menu.menu_viewer, menu)
+            menuInflater.inflate(menuRes, menu)
         }
 
-        override fun onMenuItemSelected(menuItem: MenuItem): Boolean {
-            if (menuItem.itemId != R.id.action_delete) return false
-            deleteCurrent()
-            return true
-        }
+        override fun onMenuItemSelected(menuItem: MenuItem): Boolean = onToolbarAction(menuItem.itemId)
     }
 
     // setupActionBarWithNavController resets the title on every destination change, which can
     // run after this view is already STARTED. Registered later, so it runs later and wins.
     private val titleListener = NavController.OnDestinationChangedListener { _, destination, _ ->
-        if (destination.id == R.id.imageViewerFragment) showTitle()
+        if (destination.id == destinationId) updateTitle()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,10 +112,12 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        _binding = FragmentImageViewerBinding.bind(view)
+        coordinator = view.findViewById(R.id.coordinator)
+        val pages = view.findViewById<RecyclerView>(R.id.recycler_pages)
+        recyclerPages = pages
         isLeaving = false
 
-        binding.recyclerPages.apply {
+        pages.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = this@ImageViewerFragment.adapter
             snapHelper.attachToRecyclerView(this)
@@ -109,7 +129,7 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
         }
 
         findNavController().addOnDestinationChangedListener(titleListener)
-        requireActivity().addMenuProvider(deleteMenu, viewLifecycleOwner, Lifecycle.State.RESUMED)
+        requireActivity().addMenuProvider(toolbarMenu, viewLifecycleOwner, Lifecycle.State.RESUMED)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -150,15 +170,15 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
             }
         }
         adapter.submitImages(images) {
-            _binding?.let {
-                (it.recyclerPages.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(target, 0)
+            recyclerPages?.let {
+                (it.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(target, 0)
                 setCurrent(target)
             }
         }
     }
 
     private fun updateCurrentFromSnap() {
-        val layoutManager = binding.recyclerPages.layoutManager ?: return
+        val layoutManager = recyclerPages?.layoutManager ?: return
         val snapView = snapHelper.findSnapView(layoutManager) ?: return
         val position = layoutManager.getPosition(snapView)
         if (position != RecyclerView.NO_POSITION) setCurrent(position)
@@ -168,18 +188,35 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
         val image = shownImages.getOrNull(index) ?: return
         currentId = image.id
         currentIndex = index
-        showTitle()
+        updateTitle()
+        onCurrentChanged(index, shownImages.size)
     }
 
-    private fun showTitle() {
+    /** Scrolls to page [index] (ignored if out of range); the current photo follows when it settles. */
+    protected fun goToPage(index: Int) {
+        if (index !in shownImages.indices) return
+        recyclerPages?.smoothScrollToPosition(index)
+    }
+
+    /** The photo on screen changed, or the list did: [index] is 0-based, [size] the photo count. */
+    protected open fun onCurrentChanged(index: Int, size: Int) = Unit
+
+    /** A toolbar item was tapped; returns true if handled. */
+    protected open fun onToolbarAction(itemId: Int): Boolean {
+        if (itemId != R.id.action_delete) return false
+        deleteCurrent()
+        return true
+    }
+
+    protected open fun updateTitle() {
         val index = currentIndex
         if (index < 0 || shownImages.isEmpty()) return
-        if (findNavController().currentDestination?.id != R.id.imageViewerFragment) return
+        if (findNavController().currentDestination?.id != destinationId) return
         (requireActivity() as AppCompatActivity).supportActionBar?.title =
             getString(R.string.viewer_title, index + 1, shownImages.size)
     }
 
-    private fun deleteCurrent() {
+    protected fun deleteCurrent() {
         val id = currentId ?: return
         if (shownImages.none { it.id == id }) return
         if (shownImages.size == 1) {
@@ -191,10 +228,14 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
         session.removeImage(id)
     }
 
-    /** Closes the screen once, back to Kelola. */
-    private fun leave() {
+    /** Closes the screen once, back to Kelola. Called when no photo is left. */
+    protected fun leave() {
         if (isLeaving) return
         isLeaving = true
+        navigateBack()
+    }
+
+    protected open fun navigateBack() {
         findNavController().popBackStack()
     }
 
@@ -203,7 +244,9 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
      * newer removal, leaving the screen) makes the removal final.
      */
     private fun showUndoRemove(id: String) {
-        Snackbar.make(binding.coordinator, R.string.manage_image_removed, Snackbar.LENGTH_LONG)
+        val host = coordinator ?: return
+        Snackbar.make(host, R.string.manage_image_removed, Snackbar.LENGTH_LONG)
+            .setAnchorView(snackbarAnchor)
             .setAction(R.string.action_undo) {
                 pendingFocusId = id
                 session.undoRemove(id)
@@ -221,8 +264,9 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
         findNavController().removeOnDestinationChangedListener(titleListener)
         eventsJob = null
         // The adapter outlives the view; detach it so the old RecyclerView can be collected.
-        binding.recyclerPages.adapter = null
-        _binding = null
+        recyclerPages?.adapter = null
+        recyclerPages = null
+        coordinator = null
     }
 
     companion object {
@@ -231,7 +275,7 @@ class ImageViewerFragment : Fragment(R.layout.fragment_image_viewer) {
         private const val KEY_CURRENT_INDEX = "viewer_current_index"
         private const val KEY_PENDING_FOCUS_ID = "viewer_pending_focus_id"
 
-        /** Arguments for `action_manage_to_viewer`: open at image [imageId]. */
+        /** Arguments for `action_manage_to_viewer` / `action_settings_to_editor`: open at image [imageId]. */
         fun args(imageId: String): Bundle = Bundle().apply { putString(ARG_IMAGE_ID, imageId) }
     }
 }

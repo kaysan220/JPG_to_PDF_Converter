@@ -36,6 +36,16 @@ object ImageListOps {
     }
 
     /**
+     * The first image on PDF page [pageIndex] (0-based) when each page holds [perPage] images.
+     * Unreadable images are not in the PDF, so they are skipped. Null if the page has no image
+     * (or [perPage] < 1).
+     */
+    fun firstImageOnPage(list: List<ImageItem>, pageIndex: Int, perPage: Int): ImageItem? {
+        if (pageIndex < 0 || perPage < 1) return null
+        return list.filter { it.isValid }.getOrNull(pageIndex * perPage)
+    }
+
+    /**
      * Moves the item at [from] so it ends up at index [to] in the result.
      * Out-of-range indices or `from == to` → list unchanged.
      */

@@ -68,6 +68,14 @@
     <string name="viewer_action_delete">Hapus gambar</string>
     <string name="viewer_page_description">Gambar %1$d dari %2$d</string>
 
+    <!-- Photo editor -->
+    <string name="title_editor">Edit foto</string>
+    <string name="editor_action_rotate_left">Putar kiri</string>
+    <string name="editor_action_rotate_right">Putar kanan</string>
+    <string name="editor_previous">Foto sebelumnya</string>
+    <string name="editor_next">Foto berikutnya</string>
+    <string name="editor_indicator">%1$d dari %2$d</string>
+
     <!-- Settings -->
     <string name="settings_preview_placeholder">Pratinjau halaman</string>
     <string name="settings_preview_description">Pratinjau halaman PDF</string>

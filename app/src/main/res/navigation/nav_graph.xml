@@ -47,7 +47,15 @@
         <action
             android:id="@+id/action_settings_to_export"
             app:destination="@id/exportFragment" />
+        <action
+            android:id="@+id/action_settings_to_editor"
+            app:destination="@id/imageEditorFragment" />
     </fragment>
+
+    <fragment
+        android:id="@+id/imageEditorFragment"
+        android:name="com.kn.jpgtopdf.ui.editor.ImageEditorFragment"
+        android:label="@string/title_editor" />
 
     <fragment
         android:id="@+id/exportFragment"
