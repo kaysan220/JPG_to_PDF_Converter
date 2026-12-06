@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputLayout
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentSettingsBinding
@@ -73,6 +74,16 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.state.collect(::render) }
                 launch { viewModel.preview.collect(::renderPreview) }
+                launch {
+                    session.unreadableAfterRestore.collect { count ->
+                        if (count > 0) {
+                            Snackbar.make(binding.root, getString(R.string.restore_unreadable, count), Snackbar.LENGTH_LONG)
+                                .setAnchorView(binding.buttonNext)
+                                .show()
+                            session.onRestoreNoticeShown()
+                        }
+                    }
+                }
             }
         }
     }

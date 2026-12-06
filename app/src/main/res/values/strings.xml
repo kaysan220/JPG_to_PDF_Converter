@@ -43,6 +43,7 @@
     <string name="manage_item_invalid">Tidak bisa dibaca</string>
     <string name="manage_item_invalid_description">Gambar %1$d, tidak bisa dibaca</string>
     <string name="manage_invalid_info">%1$d gambar tidak bisa dibaca dan akan dilewati</string>
+    <string name="restore_unreadable">Sesi dipulihkan. %1$d gambar tidak bisa dibuka lagi dan akan dilewati.</string>
 
     <!-- Image viewer -->
     <string name="action_close">Tutup</string>

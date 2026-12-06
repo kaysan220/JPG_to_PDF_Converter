@@ -50,6 +50,14 @@ class SessionViewModelTest {
             gate.await()
             return uris.map { sampleItem(id = "", uri = it).copy(isTempFile = isTemp) }
         }
+
+        var unreadable = emptySet<String>()
+        var checkGate = CompletableDeferred(Unit)
+
+        override suspend fun findUnreadable(uris: List<String>): Set<String> {
+            checkGate.await()
+            return uris.filterTo(HashSet()) { it in unreadable }
+        }
     }
 
     private val repository = FakeImageRepository()
@@ -147,7 +155,108 @@ class SessionViewModelTest {
         // Simulates process death: new ViewModel, same saved state.
         val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertEquals(first.state.value.images, restored.state.value.images)
+        advanceUntilIdle() // Readability re-check.
+        assertEquals(first.state.value.images, restored.state.value.images)
         assertFalse(restored.state.value.isLoading)
+        assertEquals(0, restored.unreadableAfterRestore.value)
+    }
+
+    // --- Restore: re-check readability ---
+
+    private fun TestScope.sessionHandleWith(vararg uris: String): SavedStateHandle {
+        val handle = SavedStateHandle()
+        SessionViewModel(handle, useCase, tempFiles, settingsRepo).addImages(uris.toList(), isTemp = false)
+        advanceUntilIdle()
+        return handle
+    }
+
+    @Test
+    fun restore_marksUnreadableImagesInvalid_andReportsCount() = runTest(dispatcher) {
+        val handle = sessionHandleWith("content://x/1", "content://x/2", "content://x/3")
+        repository.unreadable = setOf("content://x/1", "content://x/3")
+        repository.checkGate = CompletableDeferred()
+
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        // Loading while checking, so Lanjut waits for the result.
+        assertTrue(restored.state.value.isLoading)
+
+        repository.checkGate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(restored.state.value.isLoading)
+        assertEquals(listOf(false, true, false), restored.state.value.images.map { it.isValid })
+        assertEquals(2, restored.unreadableAfterRestore.value)
+
+        restored.onRestoreNoticeShown()
+        assertEquals(0, restored.unreadableAfterRestore.value)
+
+        // The marks are saved too, so a second process death keeps them.
+        repository.unreadable = emptySet()
+        val again = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(listOf(false, true, false), again.state.value.images.map { it.isValid })
+        assertEquals(0, again.unreadableAfterRestore.value)
+    }
+
+    @Test
+    fun restore_keepsChangesMadeWhileChecking() = runTest(dispatcher) {
+        val handle = sessionHandleWith("content://x/1", "content://x/2", "content://x/3")
+        repository.unreadable = setOf("content://x/1", "content://x/2")
+        repository.checkGate = CompletableDeferred()
+
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        val ids = restored.state.value.images.map { it.id }
+        restored.moveImage(0, 2)
+        restored.removeImage(ids[1])
+
+        repository.checkGate.complete(Unit)
+        advanceUntilIdle()
+        val images = restored.state.value.images
+        assertEquals(listOf(ids[2], ids[0]), images.map { it.id })
+        assertEquals(listOf(true, false), images.map { it.isValid })
+        // Only images still in the list are counted.
+        assertEquals(1, restored.unreadableAfterRestore.value)
+    }
+
+    @Test
+    fun restore_resultArrivingAfterStartNew_isDropped() = runTest(dispatcher) {
+        val handle = sessionHandleWith("content://x/1")
+        repository.unreadable = setOf("content://x/1")
+        repository.checkGate = CompletableDeferred()
+
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        restored.startNew()
+        repository.checkGate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(restored.state.value.images.isEmpty())
+        assertFalse(restored.state.value.isLoading)
+        assertEquals(0, restored.unreadableAfterRestore.value)
+    }
+
+    @Test
+    fun restore_importDuringCheck_stillEmitsImportFinished() = runTest(dispatcher) {
+        val handle = sessionHandleWith("content://x/1")
+        repository.checkGate = CompletableDeferred()
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        val events = collectEvents(restored)
+
+        restored.addImages(listOf("content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        // The import is done but the check is not: still loading, event waits for both.
+        assertTrue(restored.state.value.isLoading)
+        assertTrue(events.isEmpty())
+
+        repository.checkGate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(restored.state.value.isLoading)
+        assertEquals(listOf(SessionEvent.ImportFinished(1)), events)
+    }
+
+    @Test
+    fun freshSession_doesNotCheckReadability() = runTest(dispatcher) {
+        repository.checkGate = CompletableDeferred() // Would keep loading forever if checked.
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertFalse(vm.state.value.isLoading)
     }
 
     // --- One-time events ---

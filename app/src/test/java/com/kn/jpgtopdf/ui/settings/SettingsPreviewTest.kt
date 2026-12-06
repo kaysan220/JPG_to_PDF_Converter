@@ -99,6 +99,8 @@ class SettingsPreviewTest {
     private object FakeImages : ImageRepository {
         override suspend fun loadMetadata(uris: List<String>, isTemp: Boolean): List<ImageItem> =
             uris.map { ImageItem("", it, it, null, 100, 100, null, "image/jpeg", 0, 0, true, isTemp) }
+
+        override suspend fun findUnreadable(uris: List<String>): Set<String> = emptySet()
     }
 
     private object NoTempFiles : TempFileRepository {

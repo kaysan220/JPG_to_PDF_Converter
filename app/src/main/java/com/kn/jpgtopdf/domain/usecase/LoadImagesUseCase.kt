@@ -20,4 +20,16 @@ class LoadImagesUseCase(
         if (uris.isEmpty()) return emptyList()
         return repository.loadMetadata(uris, isTemp).map { it.copy(id = newId()) }
     }
+
+    /**
+     * For a session restored after process death: returns the ids of [items] that were valid
+     * but can no longer be read (e.g. a temporary picker grant ended with the old process).
+     * Items already invalid are not checked again.
+     */
+    suspend fun findUnreadable(items: List<ImageItem>): Set<String> {
+        val toCheck = items.filter { it.isValid }
+        if (toCheck.isEmpty()) return emptySet()
+        val unreadableUris = repository.findUnreadable(toCheck.map { it.uri }.distinct())
+        return toCheck.filter { it.uri in unreadableUris }.mapTo(HashSet()) { it.id }
+    }
 }

@@ -138,6 +138,14 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
                         }
                     }
                 }
+                launch {
+                    session.unreadableAfterRestore.collect { count ->
+                        if (count > 0) {
+                            showMessage(getString(R.string.restore_unreadable, count))
+                            session.onRestoreNoticeShown()
+                        }
+                    }
+                }
             }
         }
 
@@ -245,7 +253,9 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
             .show()
     }
 
-    private fun showMessage(@StringRes message: Int) {
+    private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
+
+    private fun showMessage(message: String) {
         Snackbar.make(binding.coordinator, message, Snackbar.LENGTH_LONG).show()
     }
 

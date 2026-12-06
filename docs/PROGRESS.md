@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T6.2
+**Task berikutnya:** T6.3
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -51,7 +51,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T5.5 | Bagikan | ✅ |
 | T5.6 | Mulai Baru & bersihkan cache | ✅ |
 | T6.1 | Empty/loading/error state | ✅ |
-| T6.2 | Pemulihan process death | ⬜ |
+| T6.2 | Pemulihan process death | ✅ |
 | T6.3 | Dark mode & konsistensi visual | ⬜ |
 | T7.1 | Uji fungsional lengkap | ⬜ |
 | T7.2 | Uji memori & performa | ⬜ |
@@ -59,6 +59,29 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T6.2 — Pemulihan process death — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 320 test, 0 gagal (+7). `LoadImagesUseCaseTest` (+2): `findUnreadable_returnsIdsOfValidItemsThatCannotBeRead` (URI sama dicek sekali), `findUnreadable_skipsItemsAlreadyInvalid`. `SessionViewModelTest` (+5): `restore_marksUnreadableImagesInvalid_andReportsCount` (loading selama cek, tanda ikut tersimpan untuk process death berikutnya), `restore_keepsChangesMadeWhileChecking` (urutan/hapus saat cek tetap; hanya yang masih di daftar dihitung), `restore_resultArrivingAfterStartNew_isDropped`, `restore_importDuringCheck_stillEmitsImportFinished`, `freshSession_doesNotCheckReadability`. `images_surviveRecreationThroughSavedStateHandle` kini menunggu cek selesai sebelum memeriksa `isLoading`.
+- Yang sudah ada sebelum task ini (diverifikasi, tidak diubah): gambar/urutan/rotasi/pengaturan/mode/kualitas di `SavedStateHandle` `SessionViewModel`; nama file Ekspor di `SavedStateHandle` `ExportViewModel`; fase ekspor hanya di memori, jadi setelah process death layar Ekspor mulai dari **Buat PDF** (langkah 3 terpenuhi tanpa perubahan kode; sisa file parsial di `cache/export/` dikosongkan sebelum ekspor berikutnya atau saat Mulai Baru, spec 03 §9).
+- Yang ditambahkan:
+  - **Cek ulang URI setelah pulih (spec 03 §8):** jika `SessionViewModel` dibuat dengan gambar valid dari `SavedStateHandle`, setiap URI dibuka ulang (`ImageMetadataReader.canRead`, di IO). Yang gagal (izin baca hilang / file terhapus) → `isValid = false` (dicocokkan per id, perubahan selama cek tetap) dan disimpan lagi ke `SavedStateHandle`. Selama cek, sesi berstatus loading (Lanjut di Kelola menunggu); dihitung sebagai load sehingga `ImportFinished` dari impor yang tumpang-tindih tetap terkirim. Hasil cek dibuang jika Mulai Baru ditekan sebelum selesai.
+  - **Pesan:** `SessionViewModel.unreadableAfterRestore` (StateFlow jumlah gambar) → layar yang terlihat (Beranda, Kelola, Pengaturan, atau Ekspor) menampilkan Snackbar "Sesi dipulihkan. N gambar tidak bisa dibuka lagi dan akan dilewati." sekali, lalu `onRestoreNoticeShown()`. State (bukan event Channel), karena event sesi hanya dikumpulkan Beranda/Kelola dan pesan harus muncul di layar mana pun proses dipulihkan. Info permanen "N gambar tidak bisa dibaca…" di Kelola tetap ada.
+  - **Dialog Mulai Baru tahan rotasi & process death (usulan T5.6):** flag `start_new_dialog_open` di `onSaveInstanceState` `ExportFragment`, dibuka lagi di `onViewCreated` (pola sama dengan viewer di Kelola). Flag dihapus lewat `OnDismissListener` (tombol, back, tap di luar); dismiss di `onDestroyView` melepas listener dulu sehingga flag tetap ada.
+  - **Dialog lihat gambar (Kelola):** sudah tahan rotasi sejak T2.6; kini juga terverifikasi pulih setelah process death. Tidak diubah.
+- Uji manual (emulator API 37). Process death disimulasikan: Home → `adb shell am kill com.kn.jpgtopdf` (pid hilang) → buka task lagi (`am start -n`, "task brought to front"). "Don't keep activities" tidak dipakai karena `am kill` sekaligus menguji ViewModel baru + proses baru; recreate Activity biasa sudah tercakup rotasi.
+  - **Kelola:** impor 3 gambar (1 salinan sementara `pd_delete.png`), putar gambar 2, buka viewer gambar 3 → process death + file `pd_delete.png` dihapus saat proses mati → pulih: viewer "Gambar 3" terbuka lagi ✅, gambar 1 "Tidak bisa dibaca" + "1 gambar tidak bisa dibaca dan akan dilewati" ✅, rotasi gambar 2 tetap ✅, Lanjut aktif ✅. Snackbar tidak tertangkap di screenshot karena tertutup viewer.
+  - **Ekspor:** tambah gambar ke-4 (`pd_delete2.png`), Pengaturan → Potret, Ekspor ZIP/Seimbang → Buat PDF (3 halaman) → Mulai Baru → dialog → **rotasi ke lanskap: dialog tetap** ✅ → potret → process death + `pd_delete2.png` dihapus → pulih: dialog Mulai Baru terbuka lagi ✅, Snackbar "Sesi dipulihkan. 1 gambar tidak bisa dibuka lagi dan akan dilewati." ✅, ZIP/Seimbang/nama `…081605` tetap ✅, kartu hasil hilang & tombol **Buat PDF** (bukan progres) ✅ → Batal → Buat PDF → 2 halaman (2 gambar tidak valid dilewati) ✅.
+  - **Pengaturan** (Up): Potret, 4/halaman, Lebar tetap; pratinjau "Halaman 1 dari 1" ✅. **Kelola** (Up): "4 gambar", "2 gambar tidak bisa dibaca dan akan dilewati" ✅.
+  - `logcat -b crash` tanpa entri aplikasi. File uji `pd_delete*.png` sudah terhapus (bagian dari uji); rotasi emulator dikembalikan ke otomatis.
+  - **Belum diuji manual:** process death saat foto kamera tertunda (jalur `KEY_PENDING_CAMERA_URI` sudah ada sejak T1.5) dan izin baca yang dicabut tanpa file dihapus (photo picker & SAF memberi izin persisten di emulator ini, jadi tidak bisa dipicu; jalurnya sama — `openInputStream` gagal → tidak valid).
+- File diubah (daftar "File"): `ui/SessionViewModel.kt` (`recheckRestoredImages`, `unreadableAfterRestore`, `onRestoreNoticeShown`, `finishLoad` dipakai bersama impor & cek), `data/repository/ImageRepositoryImpl.kt` (`findUnreadable`), Fragment terkait: `ui/export/ExportFragment.kt` (dialog tahan rotasi + Snackbar), `ui/manage/ManageFragment.kt`, `ui/home/HomeFragment.kt`, `ui/settings/SettingsFragment.kt` (Snackbar pemulihan).
+- File diubah di luar daftar "File" (alasan teknis):
+  - `domain/repository/ImageRepository.kt`: kontrak `findUnreadable(uris)` (repository diakses lewat interface domain).
+  - `domain/usecase/LoadImagesUseCase.kt`: `findUnreadable(items)` — memilih item valid & memetakan URI → id (business logic tidak di ViewModel; tanpa use case baru).
+  - `data/image/ImageMetadataReader.kt`: `canRead(uri)`.
+  - `res/values/strings.xml`: `restore_unreadable`.
+  - Test: `LoadImagesUseCaseTest.kt`, `SessionViewModelTest.kt`, dan fake `ImageRepository` di `ExportViewModelTest`, `SettingsPreviewTest`, `SettingsViewModelTest` (method baru di interface).
 
 ### T6.1 — Empty/loading/error state — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
@@ -678,7 +701,7 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
-- ✅ **Dialog Mulai Baru tahan rotasi (dari T5.6)** — diputuskan pengguna 2026-12-06: dimasukkan ke **T6.2**. Dialog konfirmasi Mulai Baru di `ExportFragment` (`AlertDialog` biasa) hilang saat rotasi/recreate dan harus tetap terbuka setelahnya (mis. simpan flag di `onSaveInstanceState` lalu buka lagi, seperti viewer, atau `DialogFragment`). Dialog lihat gambar di `ManageFragment` **sudah** tahan rotasi (`viewerImageId` disimpan di `onSaveInstanceState` dan dibuka lagi), jadi tidak perlu diubah.
+- ✅ **Dialog Mulai Baru tahan rotasi (dari T5.6)** — diputuskan pengguna 2026-12-06: dimasukkan ke **T6.2**; dikerjakan 2026-12-06 di T6.2 (juga pulih setelah process death). Dialog konfirmasi Mulai Baru di `ExportFragment` (`AlertDialog` biasa) hilang saat rotasi/recreate dan harus tetap terbuka setelahnya (mis. simpan flag di `onSaveInstanceState` lalu buka lagi, seperti viewer, atau `DialogFragment`). Dialog lihat gambar di `ManageFragment` **sudah** tahan rotasi (`viewerImageId` disimpan di `onSaveInstanceState` dan dibuka lagi), jadi tidak perlu diubah.
 - ✅ **Unit test untuk T4.4** — disetujui & dikerjakan 2026-12-05 di T4.4. Usulan asli: `SettingsRepositoryImpl.sanitize` (margin di luar batas, settings tidak valid → default) dan `SessionViewModel` dengan `FakeSettingsRepository`: sesi baru memakai nilai tersimpan, nilai yang sudah diubah pengguna tidak ditimpa hasil muat, perubahan valid disimpan, nilai tidak valid tidak disimpan, nilai terakhir menang saat berubah cepat, `exportMode`/`quality` dipulihkan dari `SavedStateHandle`. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test pratinjau (dari T4.3)** — disetujui & dikerjakan 2026-12-05 di T4.3 (`SettingsPreviewTest`). Usulan asli: `SettingsViewModelTest` dengan `PdfRepository` palsu + waktu virtual: debounce (perubahan cepat → satu generate), settings tidak valid tidak memicu generate, koreksi halaman saat jumlah halaman berkurang, navigasi ‹ › di batas, pemetaan error. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test untuk T4.1** — disetujui & dikerjakan 2026-12-05 di T4.1 (`SettingsViewModelTest`, test codec di `SessionViewModelTest`).

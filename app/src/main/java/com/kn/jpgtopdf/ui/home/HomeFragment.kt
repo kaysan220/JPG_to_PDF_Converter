@@ -51,6 +51,14 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                         }
                     }
                 }
+                launch {
+                    session.unreadableAfterRestore.collect { count ->
+                        if (count > 0) {
+                            showMessage(getString(R.string.restore_unreadable, count))
+                            session.onRestoreNoticeShown()
+                        }
+                    }
+                }
             }
         }
     }
@@ -66,7 +74,9 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         binding.buttonContinue.text = getString(R.string.action_continue_session, count)
     }
 
-    private fun showMessage(@StringRes message: Int) {
+    private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
+
+    private fun showMessage(message: String) {
         Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
     }
 

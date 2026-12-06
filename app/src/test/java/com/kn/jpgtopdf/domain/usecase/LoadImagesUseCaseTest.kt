@@ -12,8 +12,17 @@ import java.util.UUID
 class LoadImagesUseCaseTest {
 
     /** Returns one item per URI with `id = ""`, like ImageRepositoryImpl. */
-    private class FakeImageRepository(private val invalidUris: Set<String> = emptySet()) : ImageRepository {
+    private class FakeImageRepository(
+        private val invalidUris: Set<String> = emptySet(),
+        private val unreadableUris: Set<String> = emptySet()
+    ) : ImageRepository {
         var calls = 0
+        val checked = mutableListOf<List<String>>()
+
+        override suspend fun findUnreadable(uris: List<String>): Set<String> {
+            checked += uris
+            return uris.filterTo(HashSet()) { it in unreadableUris }
+        }
 
         override suspend fun loadMetadata(uris: List<String>, isTemp: Boolean): List<ImageItem> {
             calls++
@@ -86,5 +95,27 @@ class LoadImagesUseCaseTest {
         val result = LoadImagesUseCase(repo)(emptyList(), isTemp = false)
         assertTrue(result.isEmpty())
         assertEquals(0, repo.calls)
+    }
+
+    // --- findUnreadable (restored session) ---
+
+    private fun item(id: String, uri: String, isValid: Boolean = true) =
+        ImageItem(id, uri, null, null, 10, 10, null, "image/jpeg", 0, 0, isValid, false)
+
+    @Test
+    fun findUnreadable_returnsIdsOfValidItemsThatCannotBeRead() = runTest {
+        val repo = FakeImageRepository(unreadableUris = setOf("content://x/gone"))
+        val items = listOf(item("a", "content://x/ok"), item("b", "content://x/gone"), item("c", "content://x/gone"))
+        assertEquals(setOf("b", "c"), LoadImagesUseCase(repo).findUnreadable(items))
+        // Same URI twice is checked once.
+        assertEquals(listOf(listOf("content://x/ok", "content://x/gone")), repo.checked)
+    }
+
+    @Test
+    fun findUnreadable_skipsItemsAlreadyInvalid() = runTest {
+        val repo = FakeImageRepository(unreadableUris = setOf("content://x/bad"))
+        val result = LoadImagesUseCase(repo).findUnreadable(listOf(item("a", "content://x/bad", isValid = false)))
+        assertTrue(result.isEmpty())
+        assertTrue(repo.checked.isEmpty())
     }
 }

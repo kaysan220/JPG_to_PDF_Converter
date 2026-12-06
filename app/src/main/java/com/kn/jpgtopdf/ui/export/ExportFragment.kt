@@ -58,7 +58,10 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private var isRendering = false
 
+    // The dialog lives with the view; the flag is saved so it reopens after rotation or
+    // process death.
     private var startNewDialog: AlertDialog? = null
+    private var isStartNewDialogOpen = false
 
     // CreateDocument fixes the MIME type at registration, so there is one launcher per type.
     private val createPdfDocument = registerForActivityResult(
@@ -73,6 +76,16 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
     private val openFolder = registerForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri -> viewModel.onFolderChosen(uri?.toString()) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        isStartNewDialogOpen = savedInstanceState?.getBoolean(KEY_START_NEW_DIALOG) ?: false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_START_NEW_DIALOG, isStartNewDialogOpen)
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -97,8 +110,19 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.state.collect(::render) }
                 launch { viewModel.events.collect(::handleEvent) }
+                launch {
+                    session.unreadableAfterRestore.collect { count ->
+                        if (count > 0) {
+                            showMessage(getString(R.string.restore_unreadable, count))
+                            session.onRestoreNoticeShown()
+                        }
+                    }
+                }
             }
         }
+
+        // Reopen the confirmation that was showing before a configuration change.
+        if (isStartNewDialogOpen) confirmStartNew()
     }
 
     private fun handleEvent(event: ExportEvent) {
@@ -163,6 +187,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
     /** **Mulai Baru** → confirmation → empty the session and go back to Beranda with a clean back stack. */
     private fun confirmStartNew() {
         if (startNewDialog?.isShowing == true) return
+        isStartNewDialogOpen = true
         startNewDialog = MaterialAlertDialogBuilder(requireContext())
             .setTitle(R.string.start_new_title)
             .setMessage(R.string.start_new_message)
@@ -173,6 +198,11 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
                 session.startNew()
                 // Beranda is the start destination, so it is always on the back stack.
                 findNavController().popBackStack(R.id.homeFragment, false)
+            }
+            // Any close by the user (buttons, back, outside tap); not the dismiss in onDestroyView.
+            .setOnDismissListener {
+                startNewDialog = null
+                isStartNewDialogOpen = false
             }
             .show()
     }
@@ -295,12 +325,18 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        startNewDialog?.dismiss()
+        // Closed with the view (no window leak); isStartNewDialogOpen is kept so it reopens.
+        startNewDialog?.run {
+            setOnDismissListener(null)
+            dismiss()
+        }
         startNewDialog = null
         _binding = null
     }
 
     private companion object {
+        const val KEY_START_NEW_DIALOG = "start_new_dialog_open"
+
         val MODE_RADIOS = mapOf(
             ExportMode.SINGLE_PDF to R.id.radio_mode_single,
             ExportMode.SEPARATE_TO_FOLDER to R.id.radio_mode_folder,

@@ -42,6 +42,7 @@ class SettingsViewModelTest {
     // The session is only used for its settings; images and temp files are never touched.
     private object NoImages : ImageRepository {
         override suspend fun loadMetadata(uris: List<String>, isTemp: Boolean): List<ImageItem> = emptyList()
+        override suspend fun findUnreadable(uris: List<String>): Set<String> = emptySet()
     }
 
     private object NoTempFiles : TempFileRepository {

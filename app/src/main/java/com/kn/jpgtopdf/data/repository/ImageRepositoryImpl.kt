@@ -21,4 +21,12 @@ class ImageRepositoryImpl(
                 metadataReader.read(uri.toUri(), isTemp)
             }
         }
+
+    override suspend fun findUnreadable(uris: List<String>): Set<String> =
+        withContext(dispatchers.io) {
+            uris.filterTo(HashSet()) { uri ->
+                ensureActive()
+                !metadataReader.canRead(uri.toUri())
+            }
+        }
 }

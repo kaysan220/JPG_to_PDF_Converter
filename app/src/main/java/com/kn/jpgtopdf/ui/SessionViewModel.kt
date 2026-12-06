@@ -105,6 +105,15 @@ class SessionViewModel(
     )
     val quality: StateFlow<Quality> = _quality.asStateFlow()
 
+    private val _unreadableAfterRestore = MutableStateFlow(0)
+
+    /**
+     * Number of images marked invalid because they could no longer be read after the session
+     * was restored (process death); 0 when there is nothing to tell. The visible screen shows
+     * it once and calls [onRestoreNoticeShown].
+     */
+    val unreadableAfterRestore: StateFlow<Int> = _unreadableAfterRestore.asStateFlow()
+
     // True once this session has its own value (restored, loaded or changed by the user),
     // so a late load from storage never overwrites it.
     private var hasSessionSettings = savedStateHandle.contains(KEY_SETTINGS)
@@ -179,6 +188,8 @@ class SessionViewModel(
         if (_state.value.images.isEmpty() && !savedStateHandle.contains(KEY_PENDING_CAMERA_URI)) {
             clearTempFiles()
         }
+        // Images came from SavedStateHandle: their read access may have ended with the old process.
+        if (_state.value.images.any { it.isValid }) recheckRestoredImages()
         viewModelScope.launch {
             pdfSettingsToSave.filterNotNull().collect { settingsRepository.savePdfSettings(it) }
         }
@@ -207,14 +218,47 @@ class SessionViewModel(
                     items.filter { it.isTempFile }.forEach { tempFiles.deleteFile(it.uri) }
                 }
             } finally {
-                activeLoads--
-                _state.update { it.copy(isLoading = activeLoads > 0) }
-                // One event per burst of overlapping imports, so no stale event is left behind.
-                if (activeLoads == 0 && addedWhileLoading > 0) {
-                    _events.trySend(SessionEvent.ImportFinished(addedWhileLoading))
-                    addedWhileLoading = 0
-                }
+                finishLoad()
             }
+        }
+    }
+
+    /**
+     * Marks restored images that can no longer be read as invalid and reports how many in
+     * [unreadableAfterRestore]. Counts as a load, so the session shows loading meanwhile.
+     */
+    private fun recheckRestoredImages() {
+        val generation = sessionGeneration
+        val restored = _state.value.images
+        activeLoads++
+        _state.update { it.copy(isLoading = true) }
+        viewModelScope.launch {
+            try {
+                val unreadable = loadImages.findUnreadable(restored)
+                if (unreadable.isNotEmpty() && generation == sessionGeneration) {
+                    // By id, so changes made meanwhile (order, rotation, removal) are kept.
+                    updateImages { images -> images.map { if (it.id in unreadable) it.copy(isValid = false) else it } }
+                    val marked = _state.value.images.count { it.id in unreadable }
+                    if (marked > 0) _unreadableAfterRestore.value = marked
+                }
+            } finally {
+                finishLoad()
+            }
+        }
+    }
+
+    /** The restore notice from [unreadableAfterRestore] was shown. */
+    fun onRestoreNoticeShown() {
+        _unreadableAfterRestore.value = 0
+    }
+
+    private fun finishLoad() {
+        activeLoads--
+        _state.update { it.copy(isLoading = activeLoads > 0) }
+        // One event per burst of overlapping imports, so no stale event is left behind.
+        if (activeLoads == 0 && addedWhileLoading > 0) {
+            _events.trySend(SessionEvent.ImportFinished(addedWhileLoading))
+            addedWhileLoading = 0
         }
     }
 
@@ -352,6 +396,7 @@ class SessionViewModel(
         sessionGeneration++
         addedWhileLoading = 0
         lastRemoved = null
+        _unreadableAfterRestore.value = 0
         savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)
         updateImages { emptyList() }
         clearTempFiles()

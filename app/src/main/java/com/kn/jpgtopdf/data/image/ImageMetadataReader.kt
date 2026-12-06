@@ -57,6 +57,16 @@ class ImageMetadataReader(private val contentResolver: ContentResolver) {
         )
     }
 
+    /**
+     * True if [uri] can still be opened for reading. A lost read grant (SecurityException) or a
+     * deleted file (FileNotFoundException) gives false. Blocking; never throws.
+     */
+    fun canRead(uri: Uri): Boolean = try {
+        contentResolver.openInputStream(uri)?.use { true } ?: false
+    } catch (e: Exception) {
+        false
+    }
+
     private fun readMimeType(uri: Uri): String? = try {
         contentResolver.getType(uri)
     } catch (e: Exception) {
