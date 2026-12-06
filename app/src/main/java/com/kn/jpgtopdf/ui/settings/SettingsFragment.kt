@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
 import android.widget.EditText
-import androidx.core.view.children
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
@@ -24,9 +23,7 @@ import com.kn.jpgtopdf.databinding.FragmentSettingsBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.FitMode
-import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
-import com.kn.jpgtopdf.domain.model.Orientation
 import com.kn.jpgtopdf.domain.model.SettingsError
 import com.kn.jpgtopdf.domain.model.SettingsValidator
 import com.kn.jpgtopdf.domain.repository.PreviewPage
@@ -173,8 +170,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     }
 
     private fun setUpToggles() {
-        options.toggleOrientation.onUserCheck(ORIENTATION_BUTTONS, viewModel::onOrientationSelected)
-        options.toggleLayout.onUserCheck(LAYOUT_BUTTONS, viewModel::onLayoutSelected)
         options.toggleFit.onUserCheck(FIT_BUTTONS, viewModel::onFitModeSelected)
     }
 
@@ -219,10 +214,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
                 options.inputLayoutPageSize.helperText = pageSizeHelp
             }
 
-            options.toggleOrientation.checkIfNeeded(ORIENTATION_BUTTONS.getValue(settings.orientation))
-            options.toggleOrientation.setButtonsEnabled(state.isOrientationEnabled)
-            options.toggleLayout.checkIfNeeded(LAYOUT_BUTTONS.getValue(settings.layout))
-            options.toggleLayout.setButtonsEnabled(state.isLayoutEnabled)
             options.toggleFit.checkIfNeeded(FIT_BUTTONS.getValue(settings.fitMode))
 
             val marginChip = MARGIN_CHIPS.getValue(settings.marginPreset)
@@ -283,12 +274,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         if (checkedButtonId != id) check(id)
     }
 
-    /** Disabling the group itself does not disable its buttons. */
-    private fun MaterialButtonToggleGroup.setButtonsEnabled(enabled: Boolean) {
-        isEnabled = enabled
-        children.forEach { it.isEnabled = enabled }
-    }
-
     private fun navigateToExport() {
         // The button is disabled while invalid; this also covers a tap racing a state change.
         if (!viewModel.state.value.canContinue) return
@@ -320,18 +305,6 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             PageSizeOption.LEGAL to R.string.page_size_legal,
             PageSizeOption.FIT_TO_IMAGE to R.string.page_size_fit_to_image,
             PageSizeOption.CUSTOM to R.string.page_size_custom
-        )
-
-        val ORIENTATION_BUTTONS = mapOf(
-            Orientation.PORTRAIT to R.id.button_orientation_portrait,
-            Orientation.LANDSCAPE to R.id.button_orientation_landscape,
-            Orientation.AUTO to R.id.button_orientation_auto
-        )
-
-        val LAYOUT_BUTTONS = mapOf(
-            LayoutPreset.ONE to R.id.button_layout_one,
-            LayoutPreset.TWO to R.id.button_layout_two,
-            LayoutPreset.FOUR to R.id.button_layout_four
         )
 
         val FIT_BUTTONS = mapOf(

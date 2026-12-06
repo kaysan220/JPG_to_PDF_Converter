@@ -90,13 +90,21 @@ class DraftCodecTest {
     fun roundTrip_keepsAllSettings() {
         val settings = PdfSettings(
             pageSize = PageSize.Preset(PaperType.A5),
-            orientation = Orientation.LANDSCAPE,
-            layout = LayoutPreset.FOUR,
             marginPreset = MarginPreset.CUSTOM,
             margins = Margins(1.5f, 2.5f, 3.5f, 4.5f),
             fitMode = FitMode.COVER
         )
         assertEquals(settings, roundTrip(Draft(listOf(image("a")), settings))!!.settings)
+    }
+
+    @Test
+    fun decode_oldOrientationAndLayout_forcedToAutoAndOne() {
+        val encoded = DraftCodec.encode(Draft(listOf(image("a")), PdfSettings()))
+            .replaceFirst("\"orientation\":\"AUTO\"", "\"orientation\":\"LANDSCAPE\"")
+            .replaceFirst("\"layout\":\"ONE\"", "\"layout\":\"FOUR\"")
+        val settings = DraftCodec.decode(encoded)!!.settings
+        assertEquals(Orientation.AUTO, settings.orientation)
+        assertEquals(LayoutPreset.ONE, settings.layout)
     }
 
     @Test
@@ -150,7 +158,7 @@ class DraftCodecTest {
             encoded + "trailing",
             encoded.replaceFirst("\"widthPx\":4000", "\"widthPx\":\"wide\""),
             encoded.replaceFirst("\"id\":\"a\",", ""), // Required field missing.
-            encoded.replaceFirst("\"orientation\":\"AUTO\"", "\"orientation\":\"DIAGONAL\""),
+            encoded.replaceFirst("\"marginPreset\":\"NORMAL\"", "\"marginPreset\":\"DIAGONAL\""),
             encoded.replaceFirst("\"kind\":\"PRESET\"", "\"kind\":\"UNKNOWN\"")
         )
         for (data in corrupt) {

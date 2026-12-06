@@ -551,7 +551,7 @@ class SessionViewModelTest {
         val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         advanceUntilIdle()
         vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
-        vm.updateSettings { it.copy(orientation = Orientation.LANDSCAPE) }
+        vm.updateSettings { it.copy(fitMode = FitMode.COVER) }
         vm.updateExportMode(ExportMode.SEPARATE_TO_ZIP)
         vm.updateQuality(Quality.HIGH)
         advanceUntilIdle()
@@ -561,13 +561,13 @@ class SessionViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.state.value.images.isEmpty())
         assertTrue(tempFiles.files.isEmpty())
-        assertEquals(Orientation.LANDSCAPE, vm.settings.value.orientation)
+        assertEquals(FitMode.COVER, vm.settings.value.fitMode)
         assertEquals(ExportMode.SEPARATE_TO_ZIP, vm.exportMode.value)
         assertEquals(Quality.HIGH, vm.quality.value)
         // The empty list is what a recreated ViewModel restores.
         val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         assertTrue(restored.state.value.images.isEmpty())
-        assertEquals(Orientation.LANDSCAPE, restored.settings.value.orientation)
+        assertEquals(FitMode.COVER, restored.settings.value.fitMode)
     }
 
     @Test
@@ -1012,8 +1012,6 @@ class SessionViewModelTest {
         val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         val changed = PdfSettings(
             pageSize = PageSize.Custom(305f, 297f),
-            orientation = Orientation.LANDSCAPE,
-            layout = LayoutPreset.FOUR,
             marginPreset = MarginPreset.CUSTOM,
             margins = Margins(1f, 2f, 3f, Float.NaN),
             fitMode = FitMode.COVER
@@ -1037,14 +1035,21 @@ class SessionViewModelTest {
     @Test
     fun settingsCodec_roundTrip_everyPageSizeKind() {
         val all = PaperType.entries.map { PdfSettings(pageSize = PageSize.Preset(it)) } + listOf(
-            PdfSettings(pageSize = PageSize.FitToImage, orientation = Orientation.PORTRAIT),
-            PdfSettings(pageSize = PageSize.Custom(215.9f, 1000f), layout = LayoutPreset.TWO),
+            PdfSettings(pageSize = PageSize.FitToImage),
+            PdfSettings(pageSize = PageSize.Custom(215.9f, 1000f)),
             PdfSettings(marginPreset = MarginPreset.WIDE, margins = Margins(0f, 50f, 12.5f, 7.25f)),
             PdfSettings(marginPreset = MarginPreset.NONE, fitMode = FitMode.COVER)
         )
         for (settings in all) {
             assertEquals(settings, PdfSettingsCodec.decode(PdfSettingsCodec.encode(settings)))
         }
+    }
+
+    @Test
+    fun settingsCodec_oldOrientationAndLayout_forcedToAutoAndOne() {
+        val old = PdfSettings(orientation = Orientation.LANDSCAPE, layout = LayoutPreset.FOUR)
+        val decoded = PdfSettingsCodec.decode(PdfSettingsCodec.encode(old))!!
+        assertEquals(PdfSettings(), decoded)
     }
 
     @Test
@@ -1077,8 +1082,6 @@ class SessionViewModelTest {
 
     private val storedChoice = PdfSettings(
         pageSize = PageSize.FitToImage,
-        orientation = Orientation.LANDSCAPE,
-        layout = LayoutPreset.TWO,
         fitMode = FitMode.COVER
     )
 
@@ -1124,7 +1127,7 @@ class SessionViewModelTest {
     fun userChangeBeforeLoadFinishes_isNotOverwrittenByStoredValues() = runTest(dispatcher) {
         settingsRepo.stored = StoredSettings(storedChoice, ExportMode.SEPARATE_TO_ZIP, Quality.HIGH)
         val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        val mine = PdfSettings(layout = LayoutPreset.FOUR)
+        val mine = PdfSettings(marginPreset = MarginPreset.WIDE)
 
         vm.updateSettings { mine }
         vm.updateQuality(Quality.SMALL)
@@ -1140,7 +1143,7 @@ class SessionViewModelTest {
 
     @Test
     fun restoredFromSavedState_ignoresStoredValues() = runTest(dispatcher) {
-        val mine = PdfSettings(layout = LayoutPreset.FOUR)
+        val mine = PdfSettings(marginPreset = MarginPreset.WIDE)
         val handle = SavedStateHandle(
             mapOf(
                 "session_settings" to PdfSettingsCodec.encode(mine),

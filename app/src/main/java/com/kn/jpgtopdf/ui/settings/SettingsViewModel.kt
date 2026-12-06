@@ -7,9 +7,7 @@ import com.kn.jpgtopdf.domain.model.ExportResult
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
-import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
-import com.kn.jpgtopdf.domain.model.Orientation
 import com.kn.jpgtopdf.domain.model.PageSize
 import com.kn.jpgtopdf.domain.model.PaperType
 import com.kn.jpgtopdf.domain.model.PdfSettings
@@ -64,16 +62,8 @@ data class SettingsUiState(
         get() = SettingsError.CONTENT_WIDTH_TOO_SMALL in errors ||
             SettingsError.CONTENT_HEIGHT_TOO_SMALL in errors
 
-    /**
-     * Sesuai Gambar forces 1 image per page and the page follows each image, so orientation and
-     * layout do not apply. Their stored values are kept (not shown as changed) and come back
-     * when another page size is chosen.
-     */
+    /** Sesuai Gambar: the page follows each image (orientation and layout are fixed, T8.9). */
     val isFitToImage: Boolean get() = settings.pageSize == PageSize.FitToImage
-
-    val isOrientationEnabled: Boolean get() = !isFitToImage
-
-    val isLayoutEnabled: Boolean get() = !isFitToImage
 
     /** Next to Export is only allowed with settings the PDF engine accepts. */
     val canContinue: Boolean get() = errors.isEmpty()
@@ -242,11 +232,6 @@ class SettingsViewModel(
         val size = s.pageSize as? PageSize.Custom ?: return@updateSettings s
         s.copy(pageSize = size.copy(heightMm = MmText.parse(text)))
     }
-
-    fun onOrientationSelected(orientation: Orientation) =
-        session.updateSettings { it.copy(orientation = orientation) }
-
-    fun onLayoutSelected(layout: LayoutPreset) = session.updateSettings { it.copy(layout = layout) }
 
     /** Choosing CUSTOM brings back the custom margins entered last time (default 10 mm). */
     fun onMarginPresetSelected(preset: MarginPreset) =

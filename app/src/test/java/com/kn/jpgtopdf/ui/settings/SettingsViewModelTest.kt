@@ -302,11 +302,7 @@ class SettingsViewModelTest {
 
     @Test
     fun toggles_updateSettings() {
-        vm.onOrientationSelected(Orientation.LANDSCAPE)
-        vm.onLayoutSelected(LayoutPreset.TWO)
         vm.onFitModeSelected(FitMode.COVER)
-        assertEquals(Orientation.LANDSCAPE, settings.orientation)
-        assertEquals(LayoutPreset.TWO, settings.layout)
         assertEquals(FitMode.COVER, settings.fitMode)
         assertEquals(settings, state.settings)
     }
@@ -314,25 +310,13 @@ class SettingsViewModelTest {
     // --- Disabled options & validity (T4.2) ---
 
     @Test
-    fun orientationAndLayout_enabled_forEveryOptionExceptFitToImage() {
+    fun orientationAndLayout_stayFixed_forEveryPageSizeOption() {
         PageSizeOption.entries.forEach { option ->
             vm.onPageSizeSelected(option)
-            val expected = option != PageSizeOption.FIT_TO_IMAGE
-            assertEquals(option.name, expected, state.isOrientationEnabled)
-            assertEquals(option.name, expected, state.isLayoutEnabled)
-            assertEquals(option.name, !expected, state.isFitToImage)
+            assertEquals(option.name, Orientation.AUTO, settings.orientation)
+            assertEquals(option.name, LayoutPreset.ONE, settings.layout)
+            assertEquals(option.name, option == PageSizeOption.FIT_TO_IMAGE, state.isFitToImage)
         }
-    }
-
-    @Test
-    fun fitToImage_keepsStoredOrientationAndLayout() {
-        vm.onOrientationSelected(Orientation.LANDSCAPE)
-        vm.onLayoutSelected(LayoutPreset.FOUR)
-        vm.onPageSizeSelected(PageSizeOption.FIT_TO_IMAGE)
-        vm.onPageSizeSelected(PageSizeOption.A5)
-        assertEquals(Orientation.LANDSCAPE, settings.orientation)
-        assertEquals(LayoutPreset.FOUR, settings.layout)
-        assertTrue(state.isOrientationEnabled)
     }
 
     @Test

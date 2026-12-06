@@ -42,13 +42,20 @@ class SettingsRepositoryImplTest {
     fun sanitize_validSettings_unchanged() {
         val settings = PdfSettings(
             pageSize = PageSize.Custom(305f, 297f),
-            orientation = Orientation.LANDSCAPE,
-            layout = LayoutPreset.FOUR,
             marginPreset = MarginPreset.CUSTOM,
             margins = Margins(0f, 50f, 12.5f, 7.25f),
             fitMode = FitMode.COVER
         )
         assertEquals(settings, sanitize(settings))
+    }
+
+    @Test
+    fun sanitize_oldOrientationAndLayout_forcedToAutoAndOne() {
+        val old = PdfSettings(orientation = Orientation.LANDSCAPE, layout = LayoutPreset.FOUR, fitMode = FitMode.COVER)
+        assertEquals(
+            PdfSettings(orientation = Orientation.AUTO, layout = LayoutPreset.ONE, fitMode = FitMode.COVER),
+            sanitize(old)
+        )
     }
 
     @Test
@@ -71,8 +78,6 @@ class SettingsRepositoryImplTest {
         )
         for (margins in broken) {
             val settings = PdfSettings(
-                orientation = Orientation.LANDSCAPE,
-                layout = LayoutPreset.TWO,
                 marginPreset = MarginPreset.CUSTOM,
                 margins = margins
             )

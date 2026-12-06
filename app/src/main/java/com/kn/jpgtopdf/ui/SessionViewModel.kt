@@ -678,8 +678,10 @@ internal object PdfSettingsCodec {
                     KIND_CUSTOM -> PageSize.Custom(f[3].toFloat(), f[4].toFloat())
                     else -> return null
                 },
-                orientation = Orientation.valueOf(f[5]),
-                layout = LayoutPreset.valueOf(f[6]),
+                // Old values are still validated (corrupt data → null) but forced to the fixed
+                // AUTO / ONE, which are no longer choosable (T8.9).
+                orientation = Orientation.AUTO.also { Orientation.valueOf(f[5]) },
+                layout = LayoutPreset.ONE.also { LayoutPreset.valueOf(f[6]) },
                 marginPreset = MarginPreset.valueOf(f[7]),
                 margins = Margins(f[8].toFloat(), f[9].toFloat(), f[10].toFloat(), f[11].toFloat()),
                 fitMode = FitMode.valueOf(f[12])

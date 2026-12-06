@@ -3,9 +3,9 @@ package com.kn.jpgtopdf.ui.settings
 import androidx.lifecycle.SavedStateHandle
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportResult
+import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.ImageItem
-import com.kn.jpgtopdf.domain.model.LayoutPreset
-import com.kn.jpgtopdf.domain.model.Orientation
+import com.kn.jpgtopdf.domain.model.MarginPreset
 import com.kn.jpgtopdf.domain.model.PageSize
 import com.kn.jpgtopdf.domain.model.PdfSettings
 import com.kn.jpgtopdf.domain.repository.ImageRepository
@@ -167,18 +167,18 @@ class SettingsPreviewTest {
         settle()
         pdf.generateCalls.clear()
 
-        val layouts = listOf(LayoutPreset.TWO, LayoutPreset.FOUR, LayoutPreset.ONE, LayoutPreset.TWO)
-        for (layout in layouts) {
-            vm.onLayoutSelected(layout)
+        val margins = listOf(MarginPreset.NARROW, MarginPreset.WIDE, MarginPreset.NONE, MarginPreset.NARROW)
+        for (margin in margins) {
+            vm.onMarginPresetSelected(margin)
             advance(100)
         }
-        vm.onOrientationSelected(Orientation.LANDSCAPE)
+        vm.onFitModeSelected(FitMode.COVER)
         assertTrue(pdf.generateCalls.isEmpty())
 
         settle()
         val call = pdf.generateCalls.single()
-        assertEquals(LayoutPreset.TWO, call.settings.layout)
-        assertEquals(Orientation.LANDSCAPE, call.settings.orientation)
+        assertEquals(MarginPreset.NARROW, call.settings.marginPreset)
+        assertEquals(FitMode.COVER, call.settings.fitMode)
     }
 
     @Test
@@ -187,12 +187,12 @@ class SettingsPreviewTest {
         advance(DEBOUNCE + 500) // First generation half done.
         assertEquals(1, pdf.generateCalls.size)
 
-        vm.onLayoutSelected(LayoutPreset.FOUR)
+        vm.onMarginPresetSelected(MarginPreset.WIDE)
         settle()
 
         assertEquals(2, pdf.generateCalls.size)
         assertEquals(1, pdf.completedGenerations)
-        assertEquals(LayoutPreset.FOUR, pdf.generateCalls.last().settings.layout)
+        assertEquals(MarginPreset.WIDE, pdf.generateCalls.last().settings.marginPreset)
     }
 
     @Test
@@ -221,8 +221,8 @@ class SettingsPreviewTest {
         settle()
         pdf.generateCalls.clear()
 
-        vm.onLayoutSelected(LayoutPreset.ONE) // Already the default.
-        vm.onOrientationSelected(Orientation.AUTO)
+        vm.onMarginPresetSelected(MarginPreset.NORMAL) // Already the default.
+        vm.onFitModeSelected(FitMode.CONTAIN)
         settle()
 
         assertTrue(pdf.generateCalls.isEmpty())
@@ -292,7 +292,7 @@ class SettingsPreviewTest {
         settle()
         val shown = preview.page
 
-        vm.onLayoutSelected(LayoutPreset.TWO)
+        vm.onMarginPresetSelected(MarginPreset.WIDE)
         assertTrue(preview.isLoading)
         assertSame(shown, preview.page)
     }
@@ -341,7 +341,7 @@ class SettingsPreviewTest {
         assertEquals(4, preview.pageIndex)
 
         pdf.pageCount = 2
-        vm.onLayoutSelected(LayoutPreset.FOUR)
+        vm.onMarginPresetSelected(MarginPreset.WIDE)
         settle()
 
         assertEquals(1, preview.pageIndex)
@@ -360,7 +360,7 @@ class SettingsPreviewTest {
         settle()
         pdf.failure = ExportResult.Failure(ExportError.IMAGE_UNREADABLE, "b.jpg")
 
-        vm.onLayoutSelected(LayoutPreset.TWO)
+        vm.onMarginPresetSelected(MarginPreset.WIDE)
         settle()
 
         assertEquals(ExportError.IMAGE_UNREADABLE, preview.error)
@@ -379,7 +379,7 @@ class SettingsPreviewTest {
         assertEquals(ExportError.NO_VALID_IMAGES, preview.error)
 
         pdf.failure = null
-        vm.onLayoutSelected(LayoutPreset.TWO)
+        vm.onMarginPresetSelected(MarginPreset.WIDE)
         settle()
 
         assertNull(preview.error)

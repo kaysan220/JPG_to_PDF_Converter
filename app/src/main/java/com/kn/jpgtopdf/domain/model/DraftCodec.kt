@@ -110,8 +110,9 @@ object DraftCodec {
                 KIND_CUSTOM -> PageSize.Custom(size.float("widthMm"), size.float("heightMm"))
                 else -> throw IllegalArgumentException("Unknown page size kind")
             },
-            orientation = Orientation.valueOf(m.string("orientation")),
-            layout = LayoutPreset.valueOf(m.string("layout")),
+            // Old drafts may hold other values; they are forced to the fixed AUTO / ONE (T8.9).
+            orientation = Orientation.AUTO,
+            layout = LayoutPreset.ONE,
             marginPreset = MarginPreset.valueOf(m.string("marginPreset")),
             margins = Margins(
                 margins.float("topMm"), margins.float("bottomMm"),

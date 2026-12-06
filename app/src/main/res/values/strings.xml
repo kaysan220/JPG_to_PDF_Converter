@@ -109,17 +109,6 @@
     <string name="settings_custom_width">Lebar</string>
     <string name="settings_custom_height">Tinggi</string>
     <string name="unit_mm">mm</string>
-    <string name="settings_orientation">Orientasi</string>
-    <string name="orientation_portrait">Potret</string>
-    <string name="orientation_landscape">Lanskap</string>
-    <string name="orientation_auto">Otomatis</string>
-    <string name="settings_layout">Gambar per halaman</string>
-    <string name="layout_one">1</string>
-    <string name="layout_two">2</string>
-    <string name="layout_four">4</string>
-    <string name="layout_one_description">1 gambar per halaman</string>
-    <string name="layout_two_description">2 gambar per halaman</string>
-    <string name="layout_four_description">4 gambar per halaman</string>
     <string name="settings_margin">Margin</string>
     <string name="margin_none">Tanpa</string>
     <string name="margin_narrow">Sempit</string>
