@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.4 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.5 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -60,7 +60,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.2 | Kelola: dialog tinggalkan proyek + simpan draft | ✅ |
 | T8.1 | Beranda: "Draft (jumlah foto)" | ✅ |
 | T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ✅ |
-| T8.4 | Kelola: pratinjau foto dengan hapus & geser | 🔄 build + unit ✅, uji manual belum |
+| T8.4 | Kelola: pratinjau foto dengan hapus & geser | ✅ |
 | T8.5 | Kamera beruntun dengan CameraX | ⬜ |
 | T8.8 | Pengaturan: editor foto (crop, putar, hapus, geser, tambah) | ⬜ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
@@ -78,7 +78,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 ## Log
 Tambahkan entri baru di paling atas.
 
-### T8.4 — Kelola: ketuk foto → pratinjau dengan hapus & geser — 🔄 2026-12-06 (menunggu uji manual)
+### T8.4 — Kelola: ketuk foto → pratinjau dengan hapus & geser — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 342 test, 0 gagal, 0 dilewati (+8: `ImageListOpsTest.indexAfterRemove` ×5, `SessionViewModelTest` ×3).
 - Yang dikerjakan:
   - **Layar baru** `ui/viewer/ImageViewerFragment` + `ViewerPageAdapter` (`RecyclerView` horizontal + `PagerSnapHelper`, satu halaman per gambar, Coil decode ukuran layar + `RotateTransformation`), layout `fragment_image_viewer` & `item_viewer_page`, menu `menu_viewer` (ikon hapus), destinasi `imageViewerFragment` + aksi `action_manage_to_viewer` di `nav_graph`. Judul "Gambar n dari N" mengikuti halaman yang tampil. Gambar tidak valid menampilkan "Tidak bisa dibaca".
@@ -87,7 +87,7 @@ Tambahkan entri baru di paling atas.
   - **Catatan T8.1 (berkas foto draft):** `SessionViewModel.finalizeRemoval()` kini tidak menghapus foto kamera yang masih tercantum di draft tersimpan (`draftRepository.load()`), jadi draft tidak menyebut foto yang hilang. Berlaku untuk hapus dari Kelola maupun penampil. Foto yatim di `filesDir/draft/photos/` dibersihkan saat draft diganti (`deleteDraftPhotosExcept`) atau dibuang (`discardProject`).
   - **Dihapus:** `dialog_image_viewer.xml`, `viewer_min_height`, string `action_close`, kode dialog di `ManageFragment`.
 - File diubah: baru `ui/viewer/ImageViewerFragment.kt`, `ui/viewer/ViewerPageAdapter.kt`, `res/layout/fragment_image_viewer.xml`, `res/layout/item_viewer_page.xml`, `res/menu/menu_viewer.xml`; ubah `res/navigation/nav_graph.xml`, `ui/manage/ManageFragment.kt`, `domain/model/ImageListOps.kt`, `ui/SessionViewModel.kt`, `res/values/strings.xml`, `res/values/dimens.xml`, `ImageListOpsTest.kt`, `SessionViewModelTest.kt`; `ui/manage/ImageAdapter.kt` (hanya komentar KDoc); `docs/spec/04-ui.md` §3 Kelola. Hapus `res/layout/dialog_image_viewer.xml`.
-- **Uji manual belum dijalankan** (butuh memilih beberapa foto lewat picker): geser 3+ foto, hapus di posisi pertama/tengah/terakhir/satu-satunya + Urungkan, rotasi layar di penampil, gambar tidak valid, process death di penampil, hapus foto dari sesi draft.
+- Uji manual: dijalankan sendiri oleh pengguna (2026-12-06) dengan sesi berisi beberapa foto; berhasil tanpa masalah (dikonfirmasi pengguna). Skenario yang direncanakan: geser 3+ foto, hapus di posisi pertama/tengah/terakhir/satu-satunya + Urungkan, rotasi layar di penampil, gambar tidak valid, process death di penampil, hapus foto dari sesi draft. Hasil per skenario tidak dirinci pengguna.
 
 ### T8.3 — Kelola: tampilan Grid/List menggantikan Urutkan — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL (satu eksekusi gabungan).
