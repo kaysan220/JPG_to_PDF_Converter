@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.10 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.11 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -69,7 +69,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.6 | Kelola: hapus ikon putar di daftar | ✅ |
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ✅ |
 | T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ✅ |
-| T8.10 | Ekspor: label "Mode" → "Ekspor" | ⬜ |
+| T8.10 | Ekspor: label "Mode" → "Ekspor" | ✅ |
 | T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ⬜ |
 | T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ⬜ |
 | T8.13 | Ekspor: tombol "Buka lokasi file" | ⬜ |
@@ -80,6 +80,13 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.10 — Ekspor: label "Mode" → "Ekspor" — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL (task test sudah up-to-date dari build sebelumnya; tidak ada test baru, sesuai rencana).
+- Yang dikerjakan: `strings.xml` `export_mode` = "Ekspor" (dipakai `fragment_export.xml` pada label bagian pilihan mode). Tidak ada "Mode" lain di UI.
+- Dokumen: `04-ui` §3 Ekspor (label diperbarui).
+- File diubah: `res/values/strings.xml`, `docs/spec/04-ui.md`, `docs/PROGRESS.md`.
+- Belum diuji manual: terang & gelap, locale lain (oleh pengguna).
 
 ### T8.9 — Pengaturan: hapus Orientasi & Gambar per halaman — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL.

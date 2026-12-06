@@ -128,7 +128,7 @@
     <string name="action_next_export">Lanjut ke Ekspor</string>
 
     <!-- Export -->
-    <string name="export_mode">Mode</string>
+    <string name="export_mode">Ekspor</string>
     <string name="export_mode_single">Satu PDF</string>
     <string name="export_mode_folder">Satu PDF per gambar (folder)</string>
     <string name="export_mode_zip">Satu PDF per gambar (ZIP)</string>
