@@ -12,6 +12,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kn.jpgtopdf.data.image.BitmapDecoder
+import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportResult
 import com.kn.jpgtopdf.domain.model.FitMode
@@ -173,6 +174,53 @@ class PdfGeneratorTest {
         // 4000x3000 rotated 90° -> 3000x4000 portrait: 222.75 x 297 mm.
         assertEquals(1, pages.size)
         assertPageSize(mmToPt(297f) * 3f / 4f, mmToPt(297f), pages[0])
+    }
+
+    // ---- Crop (T8.8a) ----
+
+    @Test
+    fun crop_fitToImage_pageAndPixelsFollowCrop_everyRotation() {
+        val landscape = allImages.first { it.displayName == "photo_01_land_12mp.jpg" } // 4000 x 3000
+        val crop = CropRect(0f, 0f, 0.5f, 1f) // 2000 x 3000 raw px (portrait)
+        val settings = PdfSettings(pageSize = PageSize.FitToImage, marginPreset = MarginPreset.NONE)
+        val longPt = mmToPt(297f)
+
+        for (rotation in listOf(0, 90, 180, 270)) {
+            val image = landscape.copy(crop = crop, userRotation = rotation)
+            val (pages, pixels) = generateAndReadWithPixels(listOf(image), settings)
+            val swapped = rotation % 180 != 0
+            // Oriented crop: 2000 x 3000, or 3000 x 2000 when rotated 90/270.
+            val ratio = if (swapped) 1.5f else 2f / 3f
+            if (swapped) {
+                assertPageSize(longPt, longPt / 1.5f, pages.single(), "rot $rotation")
+            } else {
+                assertPageSize(longPt * 2f / 3f, longPt, pages.single(), "rot $rotation")
+            }
+            val (pw, ph) = pixels.single()
+            assertEquals("pixel ratio rot $rotation: ${pw}x$ph", ratio, pw.toFloat() / ph, 0.01f)
+        }
+    }
+
+    @Test
+    fun crop_exifRotation_handledLikeUserRotation() {
+        val landscape = allImages.first { it.displayName == "photo_01_land_12mp.jpg" }
+        val crop = CropRect(0.25f, 0f, 0.5f, 1f) // 1000 x 3000 raw px
+        val settings = PdfSettings(pageSize = PageSize.FitToImage, marginPreset = MarginPreset.NONE)
+        for (exif in listOf(90, 270)) { // EXIF orientation 6 and 8
+            val (_, pixels) = generateAndReadWithPixels(listOf(landscape.copy(crop = crop, exifRotation = exif)), settings)
+            val (pw, ph) = pixels.single()
+            assertEquals("exif $exif: ${pw}x$ph", 3f, pw.toFloat() / ph, 0.02f)
+        }
+    }
+
+    @Test
+    fun crop_highQuality_pixelCountLimitedToCrop() {
+        // HIGH (300 dpi) on a Fit-to-image page wants more pixels than the crop has: never upscaled.
+        val landscape = allImages.first { it.displayName == "photo_01_land_12mp.jpg" }
+        val crop = CropRect(0.25f, 0.25f, 0.75f, 0.75f) // 2000 x 1500 raw px
+        val settings = PdfSettings(pageSize = PageSize.FitToImage, marginPreset = MarginPreset.NONE)
+        val (_, pixels) = generateAndReadWithPixels(listOf(landscape.copy(crop = crop)), settings, dpi = 300)
+        assertEquals(2000 to 1500, pixels.single())
     }
 
     // ---- Errors ----
@@ -338,6 +386,25 @@ class PdfGeneratorTest {
         assertEquals(pages.size to pages.size, lastProgress)
         out.delete()
         return pages
+    }
+
+    /** Like [generateAndRead], plus the pixel size of every embedded JPEG, in page order. */
+    private fun generateAndReadWithPixels(
+        images: List<ImageItem>,
+        settings: PdfSettings,
+        dpi: Int = PREVIEW_DPI
+    ): Pair<List<PageSizePt>, List<Pair<Int, Int>>> {
+        val out = File(workDir, "crop.pdf")
+        val result = runBlocking {
+            generator.generate(images, settings, dpi, PREVIEW_JPEG_QUALITY, false, out) { _, _ -> }
+        }
+        assertTrue("generate failed: $result", result is ExportResult.Success)
+        val text = String(out.readBytes(), Charsets.ISO_8859_1)
+        val pixels = Regex("/Width (\\d+) /Height (\\d+)").findAll(text)
+            .map { it.groupValues[1].toInt() to it.groupValues[2].toInt() }.toList()
+        val pages = readPages(out)
+        out.delete()
+        return pages to pixels
     }
 
     private fun readPages(file: File): List<PageSizePt> =

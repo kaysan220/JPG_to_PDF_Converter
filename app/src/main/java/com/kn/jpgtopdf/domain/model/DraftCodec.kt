@@ -8,6 +8,10 @@ package com.kn.jpgtopdf.domain.model
  * version can add fields (e.g. crop) and still be read by this one; a higher `version`, a
  * missing required field or malformed text decodes to `null` instead of crashing.
  * Non-finite floats (an unparseable custom size is kept as `NaN`) are written as strings.
+ *
+ * The optional image field `crop` (`{left, top, right, bottom}`, T8.8) is written only when an
+ * image is cropped. It needs no new version: older readers ignore it, and a missing, `null` or
+ * malformed crop is read as "no crop".
  */
 object DraftCodec {
 
@@ -82,6 +86,16 @@ object DraftCodec {
         field("userRotation") { number(i.userRotation) }
         field("isValid") { bool(i.isValid) }
         field("isTempFile") { bool(i.isTempFile) }
+        i.crop?.let { c ->
+            field("crop") {
+                obj {
+                    field("left") { float(c.left) }
+                    field("top") { float(c.top) }
+                    field("right") { float(c.right) }
+                    field("bottom") { float(c.bottom) }
+                }
+            }
+        }
     }
 
     // ---- reading ----
@@ -119,8 +133,19 @@ object DraftCodec {
         exifRotation = m.long("exifRotation").toInt(),
         userRotation = m.long("userRotation").toInt(),
         isValid = m.bool("isValid"),
-        isTempFile = m.bool("isTempFile")
+        isTempFile = m.bool("isTempFile"),
+        crop = readCrop(m["crop"])
     )
+
+    /** Optional crop; anything unusable means "no crop" rather than a broken draft. */
+    private fun readCrop(value: Any?): CropRect? {
+        val c = value as? Map<*, *> ?: return null
+        return try {
+            CropMath.sanitize(CropRect(c.float("left"), c.float("top"), c.float("right"), c.float("bottom")))
+        } catch (_: RuntimeException) {
+            null
+        }
+    }
 
     private fun Map<*, *>.string(key: String): String = this[key] as String
     private fun Map<*, *>.stringOrNull(key: String): String? = this[key] as String?

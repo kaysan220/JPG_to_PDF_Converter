@@ -40,7 +40,7 @@ mulai halaman (MediaBox widthPt × heightPt)
         │
         ▼  untuk setiap PlacedImage:
 fitImage() → RectPt tujuan
-BitmapDecoder.decode(uri, targetW, targetH, totalRotation)
+BitmapDecoder.decode(uri, targetW, targetH, totalRotation, crop)
 jika bitmap punya alpha → komposit ke latar putih
 bitmap.compress(JPEG, jpegQuality) → byte JPEG
 bitmap.recycle()
@@ -66,11 +66,12 @@ Aturan:
 
 ### BitmapDecoder
 1. Baca bounds (`inJustDecodeBounds`).
-2. Hitung `inSampleSize` pangkat 2 terbesar yang hasilnya masih ≥ target.
-3. Decode dengan `inPreferredConfig = ARGB_8888` (alpha dipertahankan; komposit ke latar putih dilakukan `PdfGenerator` sebelum kompresi JPEG).
-4. Skala ke ukuran target jika masih lebih besar (tidak pernah diperbesar).
-5. Terapkan rotasi dengan `Matrix`.
-6. Bitmap antara langsung di-recycle.
+2. Hitung `inSampleSize` pangkat 2 terbesar yang hasilnya masih ≥ target (dari ukuran wilayah crop jika ada crop).
+3. Ada crop (D28, T8.8a): wilayah piksel = `CropMath.toPixelRect(crop, lebar, tinggi)` (sama dengan yang dipakai layout lewat `ImageItem.orientedWidth/Height`); hanya wilayah itu yang di-decode dengan `BitmapRegionDecoder`. Format yang tidak didukung `BitmapRegionDecoder` → decode penuh bersampel lalu dipotong.
+4. Decode dengan `inPreferredConfig = ARGB_8888` (alpha dipertahankan; komposit ke latar putih dilakukan `PdfGenerator` sebelum kompresi JPEG).
+5. Skala ke ukuran target jika masih lebih besar (tidak pernah diperbesar).
+6. Terapkan rotasi dengan `Matrix` (setelah crop; crop disimpan pada gambar mentah sebelum rotasi).
+7. Bitmap antara langsung di-recycle.
 
 ## 5. Pratinjau (`data/pdf/PdfPreviewRenderer`)
 - ViewModel memakai `debounce(300)` pada perubahan pengaturan, lalu `collectLatest` (proses lama otomatis batal).

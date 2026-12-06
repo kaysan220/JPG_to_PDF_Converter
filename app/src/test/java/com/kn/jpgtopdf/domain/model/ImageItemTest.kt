@@ -58,6 +58,42 @@ class ImageItemTest {
     }
 
     @Test
+    fun orientedSize_withCrop_noRotation_isCropSize() {
+        val cropped = item().copy(crop = CropRect(0.25f, 0f, 0.75f, 0.5f)) // 2000 x 1500
+        assertEquals(2000, cropped.orientedWidth)
+        assertEquals(1500, cropped.orientedHeight)
+    }
+
+    @Test
+    fun orientedSize_withCrop_rotated90or270_swapsCropSize() {
+        val crop = CropRect(0f, 0f, 0.25f, 1f) // 1000 x 3000 on the raw image
+        listOf(item(exif = 90), item(user = 270), item(exif = 270)).forEach {
+            val cropped = it.copy(crop = crop)
+            assertEquals(3000, cropped.orientedWidth)
+            assertEquals(1000, cropped.orientedHeight)
+        }
+    }
+
+    @Test
+    fun orientedSize_withCrop_rotated180_keepsCropSize() {
+        val cropped = item(exif = 90, user = 90).copy(crop = CropRect(0f, 0f, 0.25f, 1f))
+        assertEquals(1000, cropped.orientedWidth)
+        assertEquals(3000, cropped.orientedHeight)
+    }
+
+    @Test
+    fun cropPixels_withoutCrop_isWholeImage() {
+        assertEquals(PixelRect(0, 0, 4000, 3000), item().cropPixels)
+    }
+
+    @Test
+    fun orientedSize_unknownSize_staysZero_evenWithCrop() {
+        val unknown = item(width = 0, height = 0).copy(crop = CropRect(0f, 0f, 0.5f, 0.5f))
+        assertEquals(0, unknown.orientedWidth)
+        assertEquals(0, unknown.orientedHeight)
+    }
+
+    @Test
     fun orientedSize_squareImage_unchanged() {
         val square = item(exif = 90, width = 1000, height = 1000)
         assertEquals(1000, square.orientedWidth)

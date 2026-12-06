@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.8a (lalu T8.8b → T8.8c → T8.8d, lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.8b (lalu T8.8c → T8.8d, lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -62,7 +62,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ✅ |
 | T8.4 | Kelola: pratinjau foto dengan hapus & geser | ✅ |
 | T8.5 | Kamera beruntun dengan CameraX | ✅ |
-| T8.8a | Editor foto: inti crop (model, CropMath, decoder, PDF/pratinjau, codec, ViewModel) | ⬜ |
+| T8.8a | Editor foto: inti crop (model, CropMath, decoder, PDF/pratinjau, codec, ViewModel) | ✅ |
 | T8.8b | Editor foto: layar editor (putar kanan/kiri, hapus, geser, buka dari pratinjau) | ⬜ |
 | T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ⬜ |
 | T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ⬜ |
@@ -80,6 +80,18 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.8a — Editor foto: inti crop (tanpa UI) — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 384 test, 0 gagal (+41: `CropMathTest` 21 baru, `ImageItemTest` +5, `CalculatePageLayoutUseCaseTest` +3, `DraftCodecTest` +3, `SessionViewModelTest` +9).
+- Instrumentasi (emulator API 37): `connectedDebugAndroidTest` hanya untuk `BitmapDecoderTest` (baru, 9) + `PdfGeneratorTest` (18, +3 crop) ✅ BUILD SUCCESSFUL; 27 test, 0 gagal.
+- Yang dikerjakan:
+  - **Domain:** `CropRect` (0–1, gambar mentah sebelum rotasi; `FULL`) + `PixelRect`; `CropMath` (`normalize`, `clamp` dengan ukuran minimum 5%, `isFull`, `sanitize` → `null` untuk seluruh gambar/NaN, `toRotated`/`fromRotated` 0/90/180/270, `toPixelRect`, `normalizeRotation`). `ImageItem.crop` (default `null`), `cropPixels`; `orientedWidth/Height` kini memakai piksel crop (ukuran 0 tetap 0). `ImageListOps.rotate(..., degrees = 90)` dan `setCrop` (disanitasi).
+  - **Decoder:** `BitmapDecoder.decode(..., crop = null)` men-decode hanya wilayah crop dengan `BitmapRegionDecoder` (inSampleSize dari ukuran wilayah), fallback decode penuh bersampel lalu dipotong untuk format yang tak didukung; lalu skala + putar seperti sebelumnya. `PdfGenerator` meneruskan `image.crop`. `PdfPreviewRenderer` **tidak perlu diubah** (merender PDF hasil `PdfGenerator`).
+  - **Codec:** `ImageItemsCodec` (`SavedStateHandle`) versi 2 = 13 token (crop `l,t,r,b` atau null); data versi 1 tetap terbaca. `DraftCodec` menulis objek `crop` hanya jika ada; versi tetap 1 (field tak dikenal diabaikan pembaca lama); crop hilang/rusak → tanpa crop, draft tetap terbaca.
+  - **ViewModel:** `rotateLeft(id)` (+270), `setCrop(id, crop)` (gambar tidak valid & id tak dikenal diabaikan; `null`/seluruh gambar menghapus crop). `rotateImage` tetap (putar kanan).
+- Dokumen: `02-pdf-spec` §1a (crop) baru; `03-integrasi` §4 (alur & langkah `BitmapDecoder`). Sisa dokumen T8.8 (`00-overview` §1/§3, `03` §3, `04-ui`, D28) di sub-task berikutnya.
+- Belum tercakup (sesuai pemecahan): thumbnail Kelola & penampil T8.4 belum menampilkan crop (Coil) — crop belum bisa dibuat dari UI sampai T8.8c; ditangani di T8.8b/c.
+- File diubah: baru `domain/model/CropRect.kt`, `domain/model/CropMath.kt`, `test/.../CropMathTest.kt`, `androidTest/.../data/image/BitmapDecoderTest.kt`; ubah `domain/model/ImageItem.kt`, `domain/model/ImageListOps.kt`, `domain/model/DraftCodec.kt`, `data/image/BitmapDecoder.kt`, `data/pdf/PdfGenerator.kt`, `ui/SessionViewModel.kt`, `ImageItemTest.kt`, `CalculatePageLayoutUseCaseTest.kt`, `DraftCodecTest.kt`, `SessionViewModelTest.kt`, `PdfGeneratorTest.kt`; dokumen `02-pdf-spec.md`, `03-android-integration.md`, `PROGRESS.md`.
 
 ### T8.8 — dipecah menjadi T8.8a–d — 2026-12-06 (disetujui pengguna, belum ada kode)
 - Alasan: task terbesar di M8; peringatan ukuran di `M8-revisi.md` mewajibkan berhenti dan bertanya (aturan 9). Pengguna menyetujui pemecahan ini.

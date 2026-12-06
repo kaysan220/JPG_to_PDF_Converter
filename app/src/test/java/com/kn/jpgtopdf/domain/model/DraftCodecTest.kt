@@ -42,6 +42,32 @@ class DraftCodecTest {
     }
 
     @Test
+    fun roundTrip_keepsCrop() {
+        val draft = Draft(
+            images = listOf(image("a").copy(crop = CropRect(0.125f, 0.25f, 0.875f, 0.5f)), image("b")),
+            settings = PdfSettings()
+        )
+        assertEquals(draft, roundTrip(draft))
+    }
+
+    @Test
+    fun noCrop_fieldNotWritten_andMissingCropReadsAsNull() {
+        val text = DraftCodec.encode(Draft(listOf(image("a")), PdfSettings()))
+        assertTrue(!text.contains("\"crop\""))
+        assertNull(DraftCodec.decode(text)!!.images.single().crop)
+    }
+
+    @Test
+    fun malformedCrop_readsAsNoCrop_draftKept() {
+        val text = DraftCodec.encode(Draft(listOf(image("a").copy(crop = CropRect(0.1f, 0.1f, 0.5f, 0.5f))), PdfSettings()))
+        val broken = text.replace("\"left\":0.1", "\"left\":true")
+        val decoded = DraftCodec.decode(broken)
+        assertNotNull(decoded)
+        assertNull(decoded!!.images.single().crop)
+        assertNull(DraftCodec.decode(text.replace("\"crop\":{", "\"crop\":null,\"x\":{"))!!.images.single().crop)
+    }
+
+    @Test
     fun roundTrip_emptyImageList() {
         val draft = Draft(emptyList(), PdfSettings())
         assertEquals(draft, roundTrip(draft))

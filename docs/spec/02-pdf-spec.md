@@ -7,6 +7,13 @@ Semua aturan di sini adalah **logika domain** dan wajib diuji dengan unit test.
 - `point = mm / 25.4 * 72`
 - Pembulatan hanya dilakukan di `PdfGenerator` saat membuat `PageInfo` (lebar/tinggi halaman harus `Int`).
 
+## 1a. Crop (D28, T8.8)
+- Crop **non-destruktif**: `ImageItem.crop` = `CropRect` ternormalisasi (0–1) pada gambar **mentah sebelum rotasi** (EXIF + putaran pengguna). File sumber tidak diubah. `null` = seluruh gambar.
+- Semua "dimensi setelah rotasi" di dokumen ini (`orientedWidth`/`orientedHeight`, §2 Sesuai Gambar, §3 AUTO, §6 fit) adalah dimensi **wilayah crop** setelah rotasi: piksel crop = `CropMath.toPixelRect(crop, widthPx, heightPx)`, lalu ditukar jika rotasi 90/270.
+- Pemetaan kotak crop antara gambar mentah dan gambar terputar: `CropMath.toRotated` / `fromRotated` (0/90/180/270).
+- Nilai dari luar disanitasi (`CropMath.sanitize`): sisi diurutkan, diklem ke 0–1, ukuran minimum 5% per sisi, seluruh gambar → `null`.
+- §7: piksel target dihitung dari ukuran tujuan wilayah crop; hanya diperkecil, tidak pernah melebihi piksel crop.
+
 ## 2. Ukuran halaman
 Dimensi potret. Lanskap menukar lebar dan tinggi.
 

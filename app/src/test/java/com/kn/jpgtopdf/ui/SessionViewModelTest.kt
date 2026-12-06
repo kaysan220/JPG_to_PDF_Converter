@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.kn.jpgtopdf.domain.model.Draft
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
+import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
@@ -822,7 +823,117 @@ class SessionViewModelTest {
         assertEquals(90, restored.state.value.images[0].userRotation)
     }
 
+    @Test
+    fun rotateLeft_adds270_fourTimesBackToOriginal() = runTest(dispatcher) {
+        val items = listOf(sampleItem(id = "a", uri = "content://x/1").copy(exifRotation = 90))
+        val handle = SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items)))
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+
+        val seen = mutableListOf<Int>()
+        repeat(4) {
+            vm.rotateLeft("a")
+            seen += vm.state.value.images[0].userRotation
+        }
+        assertEquals(listOf(270, 180, 90, 0), seen)
+        assertEquals(items, vm.state.value.images)
+    }
+
+    @Test
+    fun rotateLeft_thenRight_cancelsOut_andUnknownIdIgnored() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1")
+        val before = vm.state.value.images
+        vm.rotateLeft(before[0].id)
+        vm.rotateImage(before[0].id)
+        vm.rotateLeft("nope")
+        assertEquals(before, vm.state.value.images)
+    }
+
+    // --- Crop ---
+
+    @Test
+    fun setCrop_storesSanitizedCrop_andSurvivesRecreate() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        advanceUntilIdle()
+        val id = vm.state.value.images[0].id
+
+        // Edges given in the wrong order are normalized.
+        vm.setCrop(id, CropRect(0.75f, 0.5f, 0.25f, 0f))
+        val expected = CropRect(0.25f, 0f, 0.75f, 0.5f)
+        assertEquals(expected, vm.state.value.images[0].crop)
+
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        assertEquals(expected, restored.state.value.images[0].crop)
+    }
+
+    @Test
+    fun setCrop_nullOrFull_removesCrop() = runTest(dispatcher) {
+        val items = listOf(sampleItem(id = "a", uri = "content://x/1").copy(crop = CropRect(0.1f, 0.1f, 0.9f, 0.9f)))
+        val vm = SessionViewModel(
+            SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items))), useCase, tempFiles, settingsRepo
+        )
+        vm.setCrop("a", CropRect.FULL)
+        assertNull(vm.state.value.images[0].crop)
+
+        vm.setCrop("a", CropRect(0.1f, 0.1f, 0.9f, 0.9f))
+        vm.setCrop("a", null)
+        assertNull(vm.state.value.images[0].crop)
+    }
+
+    @Test
+    fun setCrop_invalidImageOrUnknownId_ignored() = runTest(dispatcher) {
+        val items = listOf(sampleItem(id = "bad", uri = "content://x/1").copy(isValid = false))
+        val vm = SessionViewModel(
+            SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items))), useCase, tempFiles, settingsRepo
+        )
+        vm.setCrop("bad", CropRect(0.1f, 0.1f, 0.5f, 0.5f))
+        vm.setCrop("nope", CropRect(0.1f, 0.1f, 0.5f, 0.5f))
+        assertNull(vm.state.value.images[0].crop)
+    }
+
+    @Test
+    fun rotate_keepsCrop_orientedSizeFollowsCropAndRotation() = runTest(dispatcher) {
+        val items = listOf(sampleItem(id = "a", uri = "content://x/1")) // 4000 x 3000
+        val vm = SessionViewModel(
+            SavedStateHandle(mapOf("session_images" to ImageItemsCodec.encode(items))), useCase, tempFiles, settingsRepo
+        )
+        vm.setCrop("a", CropRect(0f, 0f, 0.5f, 1f)) // 2000 x 3000
+        vm.rotateImage("a")
+        val image = vm.state.value.images[0]
+        assertEquals(CropRect(0f, 0f, 0.5f, 1f), image.crop)
+        assertEquals(3000, image.orientedWidth)
+        assertEquals(2000, image.orientedHeight)
+    }
+
     // --- ImageItemsCodec ---
+
+    @Test
+    fun codec_roundTrip_keepsCrop() {
+        val items = listOf(
+            sampleItem(id = "a", uri = "content://x/1").copy(crop = CropRect(0.125f, 0.2f, 0.9f, 0.75f)),
+            sampleItem(id = "b", uri = "content://x/2")
+        )
+        assertEquals(items, ImageItemsCodec.decode(ImageItemsCodec.encode(items)))
+    }
+
+    @Test
+    fun codec_version1WithoutCrop_isStillRead() {
+        fun t(s: String?) = if (s == null) "~" else "${s.length}:$s"
+        val v1 = listOf("1", "a", "content://x/1", null, null, "4000", "3000", null, null, "90", "0", "true", "false")
+            .joinToString("") { t(it) }
+        val decoded = ImageItemsCodec.decode(v1).single()
+        assertEquals("a", decoded.id)
+        assertEquals(90, decoded.exifRotation)
+        assertNull(decoded.crop)
+    }
+
+    @Test
+    fun codec_corruptCrop_decodesToEmptyList() {
+        val encoded = ImageItemsCodec.encode(listOf(sampleItem(id = "a", uri = "content://x/1").copy(crop = CropRect(0.1f, 0.1f, 0.5f, 0.5f))))
+        val corrupt = encoded.replace("0.1,0.1,0.5,0.5", "0.1,0.x,0.5,0.5")
+        assertTrue(ImageItemsCodec.decode(corrupt).isEmpty())
+    }
 
     @Test
     fun codec_roundTrip_keepsAllFields() {

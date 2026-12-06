@@ -1,5 +1,6 @@
 package com.kn.jpgtopdf.domain.usecase
 
+import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
@@ -337,6 +338,33 @@ class CalculatePageLayoutUseCaseTest {
         assertEquals(3, pages.size)
         assertTrue(pages.all { it.images.size == 1 })
         assertEquals(listOf(false, false, true), pages.map(::isLandscape))
+    }
+
+    // ---- Crop (T8.8) ----
+
+    @Test
+    fun fitToImage_pageFollowsCropShape() {
+        val s = PdfSettings(pageSize = PageSize.FitToImage, marginPreset = MarginPreset.NONE)
+        // Landscape 4000 x 3000 cropped to its left half: 2000 x 3000 portrait.
+        val cropped = landscape().copy(crop = CropRect(0f, 0f, 0.5f, 1f))
+        assertPageSize(198f, 297f, layout(listOf(cropped), s).single())
+    }
+
+    @Test
+    fun fitToImage_cropThenRotation90_usesRotatedCropShape() {
+        val s = PdfSettings(pageSize = PageSize.FitToImage, marginPreset = MarginPreset.NONE)
+        // Crop 2000 x 3000 on the raw image, rotated 90° -> 3000 x 2000 landscape.
+        val cropped = landscape().copy(crop = CropRect(0f, 0f, 0.5f, 1f), userRotation = 90)
+        assertPageSize(297f, 198f, layout(listOf(cropped), s).single())
+    }
+
+    @Test
+    fun auto_onePerPage_orientationFollowsCrop() {
+        val s = PdfSettings(orientation = Orientation.AUTO, layout = LayoutPreset.ONE)
+        val portraitCrop = landscape().copy(crop = CropRect(0f, 0f, 0.25f, 1f)) // 1000 x 3000
+        val landscapeCrop = portrait().copy(crop = CropRect(0f, 0f, 1f, 0.25f)) // 3000 x 1000
+        val pages = layout(listOf(portraitCrop, landscapeCrop), s)
+        assertEquals(listOf(false, true), pages.map(::isLandscape))
     }
 
     private companion object {

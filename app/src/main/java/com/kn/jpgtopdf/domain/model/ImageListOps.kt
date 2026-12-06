@@ -45,11 +45,23 @@ object ImageListOps {
     }
 
     /**
-     * Rotates the item with [id] by 90° clockwise: `userRotation` 0 → 90 → 180 → 270 → 0.
-     * Unknown id → list unchanged.
+     * Rotates the item with [id] by [degrees] clockwise (default 90°: `userRotation`
+     * 0 → 90 → 180 → 270 → 0; 270 = 90° counter-clockwise). The crop stays on the raw image, so
+     * it turns with it. Unknown id → list unchanged.
      */
-    fun rotate(list: List<ImageItem>, id: String): List<ImageItem> {
+    fun rotate(list: List<ImageItem>, id: String, degrees: Int = 90): List<ImageItem> {
         if (list.none { it.id == id }) return list
-        return list.map { if (it.id == id) it.copy(userRotation = (it.userRotation + 90) % 360) else it }
+        val step = CropMath.normalizeRotation(degrees)
+        return list.map { if (it.id == id) it.copy(userRotation = (it.userRotation + step) % 360) else it }
+    }
+
+    /**
+     * Sets the crop of the item with [id] (raw image coordinates, see [CropRect]); the value is
+     * sanitized, so the whole image or `null` removes the crop. Unknown id → list unchanged.
+     */
+    fun setCrop(list: List<ImageItem>, id: String, crop: CropRect?): List<ImageItem> {
+        if (list.none { it.id == id }) return list
+        val value = CropMath.sanitize(crop)
+        return list.map { if (it.id == id) it.copy(crop = value) else it }
     }
 }

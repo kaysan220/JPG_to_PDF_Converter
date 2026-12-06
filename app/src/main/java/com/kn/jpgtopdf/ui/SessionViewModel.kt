@@ -3,6 +3,8 @@ package com.kn.jpgtopdf.ui
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kn.jpgtopdf.domain.model.CropMath
+import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.Draft
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
@@ -457,6 +459,20 @@ class SessionViewModel(
         updateImages { ImageListOps.rotate(it, id) }
     }
 
+    /** Rotates image [id] 90° counter-clockwise (`userRotation` + 270). Unknown ids are ignored. */
+    fun rotateLeft(id: String) {
+        updateImages { ImageListOps.rotate(it, id, 270) }
+    }
+
+    /**
+     * Sets the crop of image [id] in raw image coordinates (before rotation, see [CropRect]).
+     * `null` or the whole image removes the crop. Invalid images and unknown ids are ignored.
+     */
+    fun setCrop(id: String, crop: CropRect?) {
+        if (_state.value.images.none { it.id == id && it.isValid }) return
+        updateImages { ImageListOps.setCrop(it, id, crop) }
+    }
+
     /**
      * Replaces the settings with [transform] of the current value; equal results are a no-op.
      * Valid results are also saved for the next session.
@@ -681,13 +697,17 @@ internal object PdfSettingsCodec {
  * Every field is written as a token: `~` for null, otherwise `<length>:<text>`.
  * Length prefixes make the format safe for any character in URIs or file names.
  * The string starts with a format version; unknown versions or corrupt data decode
- * to an empty list instead of crashing.
+ * to an empty list instead of crashing. Version 2 adds the crop (`left,top,right,bottom`,
+ * or null); version 1 data (no crop) is still read.
  */
 internal object ImageItemsCodec {
 
-    private const val VERSION = "1"
+    private const val VERSION = "2"
+    private const val VERSION_1 = "1"
     private const val NULL_TOKEN = '~'
-    private const val FIELDS_PER_ITEM = 12
+    private const val FIELDS_PER_ITEM = 13
+    private const val FIELDS_PER_ITEM_V1 = 12
+    private const val CROP_SEPARATOR = ","
 
     fun encode(items: List<ImageItem>): String = buildString {
         writeToken(VERSION)
@@ -704,15 +724,21 @@ internal object ImageItemsCodec {
             writeToken(item.userRotation.toString())
             writeToken(item.isValid.toString())
             writeToken(item.isTempFile.toString())
+            writeToken(item.crop?.let { listOf(it.left, it.top, it.right, it.bottom).joinToString(CROP_SEPARATOR) })
         }
     }
 
     fun decode(data: String): List<ImageItem> = try {
         val tokens = readTokens(data)
-        if (tokens.firstOrNull() != VERSION || (tokens.size - 1) % FIELDS_PER_ITEM != 0) {
+        val fieldCount = when (tokens.firstOrNull()) {
+            VERSION -> FIELDS_PER_ITEM
+            VERSION_1 -> FIELDS_PER_ITEM_V1
+            else -> 0
+        }
+        if (fieldCount == 0 || (tokens.size - 1) % fieldCount != 0) {
             emptyList()
         } else {
-            tokens.drop(1).chunked(FIELDS_PER_ITEM).map { f ->
+            tokens.drop(1).chunked(fieldCount).map { f ->
                 ImageItem(
                     id = f[0]!!,
                     uri = f[1]!!,
@@ -725,13 +751,20 @@ internal object ImageItemsCodec {
                     exifRotation = f[8]!!.toInt(),
                     userRotation = f[9]!!.toInt(),
                     isValid = f[10]!!.toBooleanStrict(),
-                    isTempFile = f[11]!!.toBooleanStrict()
+                    isTempFile = f[11]!!.toBooleanStrict(),
+                    crop = f.getOrNull(12)?.let(::decodeCrop)
                 )
             }
         }
     } catch (_: RuntimeException) {
         // NullPointerException, NumberFormatException, IllegalArgumentException, index errors.
         emptyList()
+    }
+
+    private fun decodeCrop(text: String): CropRect? {
+        val v = text.split(CROP_SEPARATOR).map { it.toFloat() }
+        require(v.size == 4) { "Bad crop" }
+        return CropMath.sanitize(CropRect(v[0], v[1], v[2], v[3]))
     }
 
     private fun StringBuilder.writeToken(value: String?) {

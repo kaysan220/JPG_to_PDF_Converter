@@ -130,7 +130,8 @@ class PdfGenerator(
         val name = image.displayName ?: image.uri
 
         var bitmap = try {
-            bitmapDecoder.decode(image.uri.toUri(), targetW, targetH, image.totalRotation)
+            // orientedWidth/Height already account for the crop, so dest has the crop's proportions.
+            bitmapDecoder.decode(image.uri.toUri(), targetW, targetH, image.totalRotation, image.crop)
         } catch (_: ImageDecodeException) {
             throw ImageFailure(ExportError.IMAGE_UNREADABLE, name)
         } catch (_: OutOfMemoryError) {
