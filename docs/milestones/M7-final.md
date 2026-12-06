@@ -11,6 +11,7 @@
 Langkah:
 1. Jalankan seluruh tabel uji fungsional; catat hasil per baris di `PROGRESS.md`.
 2. Setiap bug dicatat sebagai task perbaikan terpisah (`T7.1-fixN`) lalu dikerjakan satu per satu, masing-masing dengan build.
+3. **Crop (dari T8.8c):** uji crop pada foto **EXIF 6 dan 8** serta foto **12 MP** dari HP asli (bukan emulator): bingkai tepat di atas foto, hasil di thumbnail Kelola (grid & list), penampil, pratinjau, dan PDF berorientasi dan berproporsi benar, tidak OOM. Uji juga thumbnail mode List, foto tak valid (Snackbar), dan 53 foto.
 
 **Selesai jika:** semua baris uji lulus atau bug-nya tercatat dan diperbaiki.
 

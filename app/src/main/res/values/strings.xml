@@ -75,6 +75,11 @@
     <string name="editor_previous">Foto sebelumnya</string>
     <string name="editor_next">Foto berikutnya</string>
     <string name="editor_indicator">%1$d dari %2$d</string>
+    <string name="editor_action_crop">Crop</string>
+    <string name="editor_crop_apply">Terapkan</string>
+    <string name="editor_crop_reset">Reset</string>
+    <string name="editor_crop_invalid">Foto ini tidak bisa dibaca, jadi tidak bisa di-crop.</string>
+    <string name="editor_crop_description">Area crop. Seret sudut atau sisi untuk mengubah ukurannya.</string>
 
     <!-- Settings -->
     <string name="settings_preview_placeholder">Pratinjau halaman</string>

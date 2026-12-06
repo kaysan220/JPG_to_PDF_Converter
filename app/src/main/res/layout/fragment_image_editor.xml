@@ -13,12 +13,60 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/recycler_pages"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="horizontal" />
+            android:layout_weight="1">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recycler_pages"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="horizontal" />
+
+            <!-- Crop frame (T8.8c). Same padding as item_viewer_page, so its photo rectangle
+                 is the one the page draws. Only visible in crop mode. -->
+            <com.kn.jpgtopdf.ui.editor.CropView
+                android:id="@+id/crop_view"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:padding="@dimen/spacing_small"
+                android:visibility="gone" />
+
+        </FrameLayout>
+
+        <!-- Crop mode: replaces the ‹ n dari N › bar. -->
+        <LinearLayout
+            android:id="@+id/layout_crop_actions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/spacing_medium"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/button_crop_cancel"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/action_cancel" />
+
+            <Button
+                android:id="@+id/button_crop_reset"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/spacing_small"
+                android:text="@string/editor_crop_reset" />
+
+            <Button
+                android:id="@+id/button_crop_apply"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/editor_crop_apply" />
+
+        </LinearLayout>
 
         <LinearLayout
             android:id="@+id/layout_editor_nav"

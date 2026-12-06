@@ -13,6 +13,7 @@ import coil3.dispose
 import coil3.load
 import coil3.request.placeholder
 import coil3.request.transformations
+import coil3.size.Scale
 import coil3.size.Size
 import coil3.transform.Transformation
 import com.kn.jpgtopdf.R
@@ -21,6 +22,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.kn.jpgtopdf.ui.ViewMode
+import com.kn.jpgtopdf.domain.model.CropMath
+import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.ImageItem
 
 /**
@@ -192,7 +195,13 @@ class ImageAdapter(
             }
             val current = if (keepCurrent) view.drawable else null
             view.load(image.uri.toUri()) {
-                if (image.totalRotation != 0) transformations(RotateTransformation(image.totalRotation))
+                transformations(image.displayTransformations())
+                image.crop?.let { crop ->
+                    // The crop keeps only part of the decoded bitmap, so decode larger to keep it sharp.
+                    val box = (THUMBNAIL_BOX_DP * view.resources.displayMetrics.density * cropZoom(crop, MAX_THUMBNAIL_ZOOM)).toInt()
+                    size(box, box)
+                    scale(Scale.FIT)
+                }
                 placeholder(current)
             }
         }
@@ -221,7 +230,8 @@ class ImageAdapter(
 
         override fun getChangePayload(oldItem: Cell, newItem: Cell): Any? = when {
             oldItem.image == newItem.image -> PAYLOAD_NUMBER
-            oldItem.image.copy(userRotation = newItem.image.userRotation) == newItem.image -> PAYLOAD_ROTATION
+            oldItem.image.copy(userRotation = newItem.image.userRotation, crop = newItem.image.crop) == newItem.image ->
+                PAYLOAD_ROTATION
             else -> null
         }
     }
@@ -230,6 +240,36 @@ class ImageAdapter(
         const val PAYLOAD_NUMBER = "number"
         const val PAYLOAD_ROTATION = "rotation"
         const val INVALID_ALPHA = 0.38f
+        const val THUMBNAIL_BOX_DP = 200f
+        const val MAX_THUMBNAIL_ZOOM = 3f
+    }
+}
+
+/**
+ * Coil transformations that turn the decoded raw bitmap into what the user sees: the crop first
+ * (it lives on the raw image, D28), then `totalRotation`. [ignoreCrop] shows the whole photo,
+ * used while the crop frame is being edited. Shared by the grid, list and viewer/editor pages.
+ */
+internal fun ImageItem.displayTransformations(ignoreCrop: Boolean = false): List<Transformation> = buildList {
+    crop?.takeUnless { ignoreCrop }?.let { add(CropTransformation(it)) }
+    if (totalRotation != 0) add(RotateTransformation(totalRotation))
+}
+
+/** How much larger than normal the whole photo must be decoded so that [crop] still fills the view, at most [max]. */
+internal fun cropZoom(crop: CropRect, max: Float): Float =
+    (1f / maxOf(crop.width, crop.height).coerceAtLeast(0.01f)).coerceIn(1f, max)
+
+/**
+ * Keeps the [CropRect] part of the decoded bitmap. The rectangle is normalized, so it fits a
+ * bitmap decoded at any size; it is applied before [RotateTransformation] (raw coordinates).
+ */
+internal class CropTransformation(private val crop: CropRect) : Transformation() {
+
+    override val cacheKey: String = "crop-${crop.left}-${crop.top}-${crop.right}-${crop.bottom}"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val r = CropMath.toPixelRect(crop, input.width, input.height)
+        return Bitmap.createBitmap(input, r.left, r.top, r.width, r.height)
     }
 }
 

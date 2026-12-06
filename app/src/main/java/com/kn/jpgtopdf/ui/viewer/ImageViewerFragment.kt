@@ -87,8 +87,12 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
             menuInflater.inflate(menuRes, menu)
         }
 
+        override fun onPrepareMenu(menu: Menu) = onPrepareToolbarMenu(menu)
+
         override fun onMenuItemSelected(menuItem: MenuItem): Boolean = onToolbarAction(menuItem.itemId)
     }
+
+    private var pagingEnabled = true
 
     // setupActionBarWithNavController resets the title on every destination change, which can
     // run after this view is already STARTED. Registered later, so it runs later and wins.
@@ -118,7 +122,9 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
         isLeaving = false
 
         pages.apply {
-            layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+            layoutManager = object : LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false) {
+                override fun canScrollHorizontally(): Boolean = pagingEnabled && super.canScrollHorizontally()
+            }
             adapter = this@ImageViewerFragment.adapter
             snapHelper.attachToRecyclerView(this)
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -200,6 +206,19 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
 
     /** The photo on screen changed, or the list did: [index] is 0-based, [size] the photo count. */
     protected open fun onCurrentChanged(index: Int, size: Int) = Unit
+
+    /** Turns swiping between photos on or off (off while a crop frame is being dragged). */
+    protected fun setPagingEnabled(enabled: Boolean) {
+        pagingEnabled = enabled
+    }
+
+    /** Shows photo [id] whole, ignoring its crop, or every photo as cropped for `null`. */
+    protected fun setUncropped(id: String?) {
+        adapter.uncroppedId = id
+    }
+
+    /** The toolbar menu is about to be shown or refreshed (`invalidateMenu`): enable/hide items here. */
+    protected open fun onPrepareToolbarMenu(menu: Menu) = Unit
 
     /** A toolbar item was tapped; returns true if handled. */
     protected open fun onToolbarAction(itemId: Int): Boolean {

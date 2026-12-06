@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.8c (lalu T8.8d, lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.8d (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -64,7 +64,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.5 | Kamera beruntun dengan CameraX | ✅ |
 | T8.8a | Editor foto: inti crop (model, CropMath, decoder, PDF/pratinjau, codec, ViewModel) | ✅ |
 | T8.8b | Editor foto: layar editor (putar kanan/kiri, hapus, geser, buka dari pratinjau) | ✅ |
-| T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ⬜ |
+| T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ✅ |
 | T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ⬜ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ⬜ |
@@ -80,6 +80,19 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.8c — Editor foto: mode crop — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 388 test, 0 gagal (tidak ada test baru: sesuai rencana T8.8c, pengujian manual; logika crop murni sudah dicakup `CropMathTest` dari T8.8a).
+- Yang dikerjakan:
+  - **`ui/editor/CropView`** (custom View, bingkai bebas): hitung persegi foto sendiri (fitCenter di dalam padding yang sama dengan halaman penampil), sudut/sisi/geser dalam, tidak keluar foto, minimum `CropMath.DEFAULT_MIN_SIZE`, area luar diredupkan, panduan sepertiga. Bingkai dalam koordinat foto **yang ditampilkan** (setelah rotasi); editor mengonversi dengan `CropMath.toRotated`/`fromRotated`.
+  - **`ImageEditorFragment`**: aksi Crop (`ic_crop`), bar Batal/Reset/Terapkan menggantikan bar ‹ n dari N ›, toolbar lain disembunyikan, geser dimatikan, Back = Batal. Terapkan → `session.setCrop` (disanitasi; penuh = hapus crop). Foto tak valid → Snackbar `editor_crop_invalid`. State (id foto + bingkai) lewat `onSaveInstanceState`, dipulihkan saat foto yang di-crop tampil lagi.
+  - **`ImageViewerFragment`** (hook baru): `setPagingEnabled`, `setUncropped`, `onPrepareToolbarMenu`. **`ViewerPageAdapter`**: `uncroppedId` (halaman yang sedang di-crop tampil utuh), decode diperbesar (maks 2×) agar crop tetap tajam.
+  - **Thumbnail/penampil**: `ImageItem.displayTransformations()` (`CropTransformation` lalu `RotateTransformation`, di `ImageAdapter.kt`) dipakai grid, list, penampil, editor. Thumbnail berkrop di-decode lebih besar (maks 3×). Perubahan crop dirender ulang sebagai `PAYLOAD_ROTATION` (gambar lama tetap tampil selama memuat).
+- Dokumen: `04-ui` §3 Pengaturan (mode crop). Sisa dokumen T8.8 (`00-overview` §1/§3, `03` §3, D28) tetap di T8.8d/penutupan T8.8.
+- Uji manual (emulator API 37, foto kamera virtual): Crop → seret sudut ✅ (bingkai tepat di atas foto); putar layar ke lanskap dan kembali saat crop ✅ (bingkai & mode tetap); Terapkan ✅ (halaman menampilkan area crop); putar kanan lalu Crop lagi ✅ (bingkai terpetakan benar ke foto terputar); Reset ✅ (bingkai = seluruh foto); Batal ✅ (crop lama tetap); geser bingkai (move) ✅; **process death** (Home → `am kill` → buka lagi) saat crop ✅ (mode crop, bingkai, dan rotasi pulih persis); Terapkan lalu kembali: **pratinjau Pengaturan (dirender dari PDF) memakai bentuk & isi crop terputar** ✅ (PDF mencerminkan crop); thumbnail Kelola grid ✅; penampil T8.4 ✅. `logcat -b crash` kosong. Auto-rotate emulator dikembalikan.
+- Belum diuji: thumbnail mode **List** (kode sama dengan grid), crop pada foto EXIF 6/8 dan 12 MP di perangkat nyata, crop di 53 foto, foto tak valid (Snackbar), tombol Up saat crop (keluar dari editor = Batal).
+- Catatan: setelah Terapkan/Batal halaman sempat menampilkan foto utuh ±1 detik sebelum crop dimuat (latensi Coil); tidak ada placeholder. Swipe dari tepi layar memicu gestur Back sistem = Batal (perilaku sistem, bukan bug).
+- File diubah: baru `ui/editor/CropView.kt`, `res/drawable/ic_crop.xml`; ubah `ui/editor/ImageEditorFragment.kt`, `ui/viewer/ImageViewerFragment.kt`, `ui/viewer/ViewerPageAdapter.kt`, `ui/manage/ImageAdapter.kt`, `res/layout/fragment_image_editor.xml`, `res/menu/menu_editor.xml`, `res/values/strings.xml`; dokumen `04-ui.md`, `PROGRESS.md`.
 
 ### T8.8b — Editor foto: layar editor — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 388 test, 0 gagal, 0 dilewati (+4: `ImageListOpsTest.firstImageOnPage_*`). Test hapus/urungkan/putar (`SessionViewModelTest`) sudah ada dari T8.4/T8.8a dan tidak diubah.

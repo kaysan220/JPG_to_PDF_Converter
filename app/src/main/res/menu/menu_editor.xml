@@ -3,6 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <item
+        android:id="@+id/action_crop"
+        android:icon="@drawable/ic_crop"
+        android:title="@string/editor_action_crop"
+        app:showAsAction="always" />
+    <item
         android:id="@+id/action_rotate_left"
         android:icon="@drawable/ic_rotate_left"
         android:title="@string/editor_action_rotate_left"
