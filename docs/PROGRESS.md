@@ -2,7 +2,10 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T6.3
+**Task berikutnya:** T6.3, lalu M8, lalu M7.
+
+**Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
+`T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -14,6 +17,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M4 — Pengaturan & Pratinjau | ✅ |
 | M5 — Ekspor | ✅ |
 | M6 — Penyempurnaan UI | 🔄 |
+| M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ⬜ |
 | M7 — Pengujian Akhir | ⬜ |
 
 ## Daftar task
@@ -52,7 +56,21 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T5.6 | Mulai Baru & bersihkan cache | ✅ |
 | T6.1 | Empty/loading/error state | ✅ |
 | T6.2 | Pemulihan process death | ✅ |
-| T6.3 | Dark mode & konsistensi visual | ⬜ |
+| T6.3 | Dark mode & konsistensi visual | 🔄 |
+| T8.2 | Kelola: dialog tinggalkan proyek + simpan draft | ⬜ |
+| T8.1 | Beranda: "Draft (jumlah foto)" | ⬜ |
+| T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ⬜ |
+| T8.4 | Kelola: pratinjau foto dengan hapus & geser | ⬜ |
+| T8.5 | Kamera beruntun dengan CameraX | ⬜ |
+| T8.8 | Pengaturan: editor foto (crop, putar, hapus, geser, tambah) | ⬜ |
+| T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
+| T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ⬜ |
+| T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ⬜ |
+| T8.10 | Ekspor: label "Mode" → "Ekspor" | ⬜ |
+| T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ⬜ |
+| T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ⬜ |
+| T8.13 | Ekspor: tombol "Buka lokasi file" | ⬜ |
+| T8.14 | Ekspor: hapus tombol "Mulai Baru" | ⬜ |
 | T7.1 | Uji fungsional lengkap | ⬜ |
 | T7.2 | Uji memori & performa | ⬜ |
 | T7.3 | Release build | ⬜ |
