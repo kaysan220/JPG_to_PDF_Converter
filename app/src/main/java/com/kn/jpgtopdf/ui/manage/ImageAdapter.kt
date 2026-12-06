@@ -236,7 +236,7 @@ class ImageAdapter(
 /**
  * Rotates the decoded bitmap clockwise by [degrees] (90, 180 or 270). Applied after Coil has
  * decoded at the requested size (cell or screen), so the full-size file is never rotated.
- * Shared by the grid and the image viewer dialog.
+ * Shared by the grid and the full-screen image viewer.
  */
 internal class RotateTransformation(private val degrees: Int) : Transformation() {
 

@@ -50,8 +50,10 @@
     <string name="restore_unreadable">Sesi dipulihkan. %1$d gambar tidak bisa dibuka lagi dan akan dilewati.</string>
 
     <!-- Image viewer -->
-    <string name="action_close">Tutup</string>
-    <string name="viewer_title">Gambar %1$d</string>
+    <string name="title_viewer">Gambar</string>
+    <string name="viewer_title">Gambar %1$d dari %2$d</string>
+    <string name="viewer_action_delete">Hapus gambar</string>
+    <string name="viewer_page_description">Gambar %1$d dari %2$d</string>
 
     <!-- Settings -->
     <string name="settings_preview_placeholder">Pratinjau halaman</string>

@@ -9,7 +9,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.net.toUri
 import androidx.core.view.MenuProvider
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -22,14 +21,10 @@ import androidx.navigation.navGraphViewModels
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
-import coil3.load
-import coil3.request.transformations
-import coil3.size.Scale
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.BaseTransientBottomBar
 import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
-import com.kn.jpgtopdf.databinding.DialogImageViewerBinding
 import com.kn.jpgtopdf.databinding.FragmentManageBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
 import com.kn.jpgtopdf.ui.ImageSourceLauncher
@@ -37,6 +32,7 @@ import com.kn.jpgtopdf.ui.SessionEvent
 import com.kn.jpgtopdf.ui.SessionState
 import com.kn.jpgtopdf.ui.SessionViewModel
 import com.kn.jpgtopdf.ui.ViewMode
+import com.kn.jpgtopdf.ui.viewer.ImageViewerFragment
 import kotlinx.coroutines.launch
 
 class ManageFragment : Fragment(R.layout.fragment_manage) {
@@ -51,18 +47,14 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
     private val adapter = ImageAdapter(
         onRemoveClick = { id -> session.removeImage(id) },
         onRotateClick = { id -> session.rotateImage(id) },
-        onImageClick = ::showImageViewer
+        onImageClick = ::openViewer
     )
 
     // Holds the RecyclerView, so it lives with the view, not the Fragment.
     private var itemTouchHelper: ItemTouchHelper? = null
 
-    // Image viewer: the dialog lives with the view; the id is saved so it reopens after rotation.
-    private var viewerDialog: AlertDialog? = null
-    private var viewerImageId: String? = null
-
     // "Tinggalkan dan buang proyek?" dialog: lives with the view; the flag is saved so it reopens
-    // after rotation and process death (same pattern as the viewer).
+    // after rotation and process death.
     private var leaveDialog: AlertDialog? = null
     private var isLeaveDialogOpen = false
 
@@ -107,13 +99,11 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        savedInstanceState?.getString(KEY_VIEWER_IMAGE_ID)?.let { viewerImageId = it }
         isLeaveDialogOpen = savedInstanceState?.getBoolean(KEY_LEAVE_DIALOG) ?: false
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        viewerImageId?.let { outState.putString(KEY_VIEWER_IMAGE_ID, it) }
         outState.putBoolean(KEY_LEAVE_DIALOG, isLeaveDialogOpen)
     }
 
@@ -170,8 +160,6 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
             }
         }
 
-        // Reopen the viewer that was showing before a configuration change.
-        viewerImageId?.let(::showImageViewer)
         if (isLeaveDialogOpen) showLeaveDialog()
     }
 
@@ -241,52 +229,13 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
             .show()
     }
 
-    /**
-     * Shows image [id] larger, with its `totalRotation` (Coil's own EXIF rotation is off app-wide).
-     * Decoded at screen size, never full size. Ignored if the image is gone or invalid.
-     */
-    private fun showImageViewer(id: String) {
-        val images = session.state.value.images
-        val index = images.indexOfFirst { it.id == id }
-        val image = images.getOrNull(index)?.takeIf { it.isValid }
-        viewerDialog?.run {
-            setOnDismissListener(null)
-            dismiss()
+    /** Opens the full-screen preview ([ImageViewerFragment]) at image [id]. */
+    private fun openViewer(id: String) {
+        val navController = findNavController()
+        // Ignore a second tap that arrives after navigation has already happened.
+        if (navController.currentDestination?.id == R.id.manageFragment) {
+            navController.navigate(R.id.action_manage_to_viewer, ImageViewerFragment.args(id))
         }
-        viewerDialog = null
-        viewerImageId = null
-        if (image == null) return
-
-        val number = index + 1
-        val metrics = resources.displayMetrics
-        val rotation = image.totalRotation
-        // Coil sizes the decode before the rotation is applied, so for 90/270 the box is swapped;
-        // the rotated bitmap then fits the screen in its displayed orientation.
-        val (decodeWidth, decodeHeight) = if (rotation % 180 == 0) {
-            metrics.widthPixels to metrics.heightPixels
-        } else {
-            metrics.heightPixels to metrics.widthPixels
-        }
-
-        val viewer = DialogImageViewerBinding.inflate(layoutInflater)
-        viewer.imageViewer.maxHeight = (metrics.heightPixels * VIEWER_MAX_HEIGHT_FRACTION).toInt()
-        viewer.imageViewer.contentDescription = getString(R.string.manage_item_description, number)
-        viewer.imageViewer.load(image.uri.toUri()) {
-            size(decodeWidth, decodeHeight)
-            scale(Scale.FIT)
-            if (rotation != 0) transformations(RotateTransformation(rotation))
-        }
-
-        viewerImageId = id
-        viewerDialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle(getString(R.string.viewer_title, number))
-            .setView(viewer.root)
-            .setPositiveButton(R.string.action_close, null)
-            .setOnDismissListener {
-                viewerDialog = null
-                viewerImageId = null
-            }
-            .show()
     }
 
     /**
@@ -353,12 +302,6 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
     override fun onDestroyView() {
         super.onDestroyView()
         findNavController().removeOnDestinationChangedListener(titleListener)
-        // Closed with the view (no window leak); viewerImageId is kept so it reopens.
-        viewerDialog?.run {
-            setOnDismissListener(null)
-            dismiss()
-        }
-        viewerDialog = null
         // Closed with the view (no window leak); isLeaveDialogOpen is kept so it reopens.
         leaveDialog?.run {
             setOnDismissListener(null)
@@ -378,8 +321,6 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
         const val SPAN_COUNT = 2
         const val WIDE_SPAN_COUNT = 3
         const val WIDE_SCREEN_DP = 600
-        const val VIEWER_MAX_HEIGHT_FRACTION = 0.6f
-        const val KEY_VIEWER_IMAGE_ID = "viewer_image_id"
         const val KEY_LEAVE_DIALOG = "leave_dialog_open"
     }
 }

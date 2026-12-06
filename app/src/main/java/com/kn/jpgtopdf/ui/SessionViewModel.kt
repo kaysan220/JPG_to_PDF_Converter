@@ -549,12 +549,20 @@ class SessionViewModel(
         savedStateHandle[KEY_QUALITY] = quality.name
     }
 
-    /** Makes the pending removal final and deletes its camera temp file, if any. */
+    /**
+     * Makes the pending removal final and deletes its camera temp file, if any. A photo that the
+     * saved draft still lists (session opened from a draft) is kept: the draft owns that file
+     * and it is cleaned up when the draft is replaced or discarded.
+     */
     private fun finalizeRemoval() {
         val removed = lastRemoved ?: return
         lastRemoved = null
         if (removed.item.isTempFile) {
-            viewModelScope.launch { tempFiles.deleteFile(removed.item.uri) }
+            val uri = removed.item.uri
+            viewModelScope.launch {
+                val usedByDraft = draftRepository.load()?.images?.any { it.uri == uri } == true
+                if (!usedByDraft) tempFiles.deleteFile(uri)
+            }
         }
     }
 

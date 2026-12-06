@@ -20,7 +20,15 @@
         <action
             android:id="@+id/action_manage_to_settings"
             app:destination="@id/settingsFragment" />
+        <action
+            android:id="@+id/action_manage_to_viewer"
+            app:destination="@id/imageViewerFragment" />
     </fragment>
+
+    <fragment
+        android:id="@+id/imageViewerFragment"
+        android:name="com.kn.jpgtopdf.ui.viewer.ImageViewerFragment"
+        android:label="@string/title_viewer" />
 
     <fragment
         android:id="@+id/settingsFragment"

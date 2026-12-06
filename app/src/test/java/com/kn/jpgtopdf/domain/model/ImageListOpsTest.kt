@@ -80,6 +80,34 @@ class ImageListOpsTest {
         assertEquals(listOf("a", "b", "c"), ids(ImageListOps.add(removed, listOf(abc[1]), 1)))
     }
 
+    // --- indexAfterRemove ---
+
+    @Test
+    fun indexAfterRemove_first_showsNext() {
+        assertEquals(0, ImageListOps.indexAfterRemove(sizeBefore = 3, removedIndex = 0))
+    }
+
+    @Test
+    fun indexAfterRemove_middle_showsNext() {
+        assertEquals(1, ImageListOps.indexAfterRemove(sizeBefore = 3, removedIndex = 1))
+    }
+
+    @Test
+    fun indexAfterRemove_last_showsPrevious() {
+        assertEquals(1, ImageListOps.indexAfterRemove(sizeBefore = 3, removedIndex = 2))
+    }
+
+    @Test
+    fun indexAfterRemove_onlyItem_isMinusOne() {
+        assertEquals(-1, ImageListOps.indexAfterRemove(sizeBefore = 1, removedIndex = 0))
+    }
+
+    @Test
+    fun indexAfterRemove_outOfRange_isClamped() {
+        assertEquals(1, ImageListOps.indexAfterRemove(sizeBefore = 3, removedIndex = 9))
+        assertEquals(0, ImageListOps.indexAfterRemove(sizeBefore = 3, removedIndex = -4))
+    }
+
     // --- move ---
 
     @Test

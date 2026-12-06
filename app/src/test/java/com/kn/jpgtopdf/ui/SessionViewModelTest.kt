@@ -1224,6 +1224,74 @@ class SessionViewModelTest {
         assertTrue(draftVm(handle).state.value.images.isEmpty())
     }
 
+    // ---- Removing photos of a session opened from a draft (T8.4) ----
+
+    @Test
+    fun removeDraftPhoto_ofSessionFromDraft_keepsFileUsedBySavedDraft() = runTest(dispatcher) {
+        val kept = "content://app.fileprovider/draft_photos/IMG_k.jpg"
+        val other = "content://app.fileprovider/draft_photos/IMG_o.jpg"
+        tempFiles.files[kept] = 300L
+        tempFiles.files[other] = 300L
+        draftRepo.draft = Draft(
+            listOf(
+                sampleItem("k", kept).copy(isTempFile = true),
+                sampleItem("o", other).copy(isTempFile = true)
+            ),
+            PdfSettings()
+        )
+        val vm = draftVm()
+        advanceUntilIdle()
+        vm.openDraft()
+        advanceUntilIdle()
+
+        vm.removeImage("k")
+        vm.confirmRemove("k")
+        advanceUntilIdle()
+
+        assertTrue("The saved draft still lists it", kept in tempFiles.files)
+        assertEquals(listOf("o"), vm.state.value.images.map { it.id })
+        assertEquals(2, draftRepo.draft!!.images.size)
+    }
+
+    @Test
+    fun removeDraftPhoto_thenUndo_putsItBack() = runTest(dispatcher) {
+        val photo = "content://app.fileprovider/draft_photos/IMG_u.jpg"
+        tempFiles.files[photo] = 300L
+        draftRepo.draft = Draft(listOf(sampleItem("u", photo).copy(isTempFile = true)), PdfSettings())
+        val vm = draftVm()
+        advanceUntilIdle()
+        vm.openDraft()
+        advanceUntilIdle()
+
+        vm.removeImage("u")
+        vm.undoRemove("u")
+        advanceUntilIdle()
+
+        assertEquals(listOf("u"), vm.state.value.images.map { it.id })
+        assertTrue(photo in tempFiles.files)
+    }
+
+    @Test
+    fun removeCameraPhoto_notInSavedDraft_isStillDeleted() = runTest(dispatcher) {
+        val draftPhoto = "content://app.fileprovider/draft_photos/IMG_d.jpg"
+        tempFiles.files[draftPhoto] = 300L
+        draftRepo.draft = Draft(listOf(sampleItem("d", draftPhoto).copy(isTempFile = true)), PdfSettings())
+        val vm = draftVm()
+        advanceUntilIdle()
+        val photo = "content://app.fileprovider/camera/IMG_new.jpg"
+        vm.addImages(listOf(photo), isTemp = true)
+        advanceUntilIdle()
+        tempFiles.files[photo] = 500L // After the start-up cleanup.
+        val id = vm.state.value.images.single().id
+
+        vm.removeImage(id)
+        vm.confirmRemove(id)
+        advanceUntilIdle()
+
+        assertFalse(photo in tempFiles.files)
+        assertTrue(draftPhoto in tempFiles.files)
+    }
+
     // ---- Draft button (T8.1) ----
 
     private fun storedDraft(count: Int) = Draft(
