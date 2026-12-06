@@ -42,6 +42,9 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     private var _binding: FragmentSettingsBinding? = null
     private val binding get() = _binding!!
 
+    /** The option controls (`content_settings_options.xml`), shared by the portrait and landscape layouts. */
+    private val options get() = binding.options
+
     private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
 
     private val viewModel: SettingsViewModel by viewModels(
@@ -65,7 +68,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         setUpPageSize()
         setUpToggles()
         setUpMargins()
-        binding.textContentError.text =
+        options.textContentError.text =
             getString(R.string.settings_error_content_too_small, SettingsValidator.CONTENT_MIN_MM.toInt())
         binding.buttonNext.setOnClickListener { navigateToExport() }
         setUpPreview()
@@ -89,8 +92,9 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     }
 
     private fun setUpPreview() {
-        // The page is rendered to fit the space inside the ImageView's padding.
-        binding.imagePreview.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+        // The page is rendered to fit the space inside the frame's padding; the ImageView wraps
+        // the page, so it cannot be measured itself.
+        binding.framePreviewPage.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             viewModel.onPreviewSizeChanged(
                 v.width - v.paddingLeft - v.paddingRight,
                 v.height - v.paddingTop - v.paddingBottom
@@ -143,33 +147,33 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
     }
 
     private fun setUpPageSize() {
-        binding.dropdownPageSize.setSimpleItems(
+        options.dropdownPageSize.setSimpleItems(
             PageSizeOption.entries.map { getString(PAGE_SIZE_LABELS.getValue(it)) }.toTypedArray()
         )
         // The list is never filtered (text is set with filter = false), so position = entry index.
-        binding.dropdownPageSize.setOnItemClickListener { _, _, position, _ ->
+        options.dropdownPageSize.setOnItemClickListener { _, _, position, _ ->
             if (!isRendering) viewModel.onPageSizeSelected(PageSizeOption.entries[position])
         }
-        binding.editCustomWidth.onUserText(viewModel::onCustomWidthChanged)
-        binding.editCustomHeight.onUserText(viewModel::onCustomHeightChanged)
+        options.editCustomWidth.onUserText(viewModel::onCustomWidthChanged)
+        options.editCustomHeight.onUserText(viewModel::onCustomHeightChanged)
     }
 
     private fun setUpToggles() {
-        binding.toggleOrientation.onUserCheck(ORIENTATION_BUTTONS, viewModel::onOrientationSelected)
-        binding.toggleLayout.onUserCheck(LAYOUT_BUTTONS, viewModel::onLayoutSelected)
-        binding.toggleFit.onUserCheck(FIT_BUTTONS, viewModel::onFitModeSelected)
+        options.toggleOrientation.onUserCheck(ORIENTATION_BUTTONS, viewModel::onOrientationSelected)
+        options.toggleLayout.onUserCheck(LAYOUT_BUTTONS, viewModel::onLayoutSelected)
+        options.toggleFit.onUserCheck(FIT_BUTTONS, viewModel::onFitModeSelected)
     }
 
     private fun setUpMargins() {
-        binding.chipGroupMargin.setOnCheckedStateChangeListener { _, checkedIds ->
+        options.chipGroupMargin.setOnCheckedStateChangeListener { _, checkedIds ->
             if (isRendering) return@setOnCheckedStateChangeListener
             val preset = MARGIN_CHIPS.entries.firstOrNull { it.value == checkedIds.firstOrNull() }?.key
             if (preset != null) viewModel.onMarginPresetSelected(preset)
         }
-        binding.editMarginTop.onUserText { viewModel.onMarginChanged(MarginSide.TOP, it) }
-        binding.editMarginBottom.onUserText { viewModel.onMarginChanged(MarginSide.BOTTOM, it) }
-        binding.editMarginLeft.onUserText { viewModel.onMarginChanged(MarginSide.LEFT, it) }
-        binding.editMarginRight.onUserText { viewModel.onMarginChanged(MarginSide.RIGHT, it) }
+        options.editMarginTop.onUserText { viewModel.onMarginChanged(MarginSide.TOP, it) }
+        options.editMarginBottom.onUserText { viewModel.onMarginChanged(MarginSide.BOTTOM, it) }
+        options.editMarginLeft.onUserText { viewModel.onMarginChanged(MarginSide.LEFT, it) }
+        options.editMarginRight.onUserText { viewModel.onMarginChanged(MarginSide.RIGHT, it) }
     }
 
     private fun render(state: SettingsUiState) {
@@ -179,59 +183,59 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             val errors = state.errors
 
             val pageSizeLabel = getString(PAGE_SIZE_LABELS.getValue(state.pageSizeOption))
-            if (binding.dropdownPageSize.text.toString() != pageSizeLabel) {
-                binding.dropdownPageSize.setText(pageSizeLabel, false)
+            if (options.dropdownPageSize.text.toString() != pageSizeLabel) {
+                options.dropdownPageSize.setText(pageSizeLabel, false)
             }
 
             val custom = state.customSize
-            binding.layoutCustomSize.isVisible = custom != null
+            options.layoutCustomSize.isVisible = custom != null
             if (custom != null) {
-                binding.editCustomWidth.showMm(custom.widthMm)
-                binding.editCustomHeight.showMm(custom.heightMm)
+                options.editCustomWidth.showMm(custom.widthMm)
+                options.editCustomHeight.showMm(custom.heightMm)
             }
-            binding.inputLayoutCustomWidth.showRangeError(
+            options.inputLayoutCustomWidth.showRangeError(
                 SettingsError.CUSTOM_WIDTH_OUT_OF_RANGE in errors, SIZE_MIN, SIZE_MAX
             )
-            binding.inputLayoutCustomHeight.showRangeError(
+            options.inputLayoutCustomHeight.showRangeError(
                 SettingsError.CUSTOM_HEIGHT_OUT_OF_RANGE in errors, SIZE_MIN, SIZE_MAX
             )
 
             val pageSizeHelp = if (state.isFitToImage) getString(R.string.settings_fit_to_image_help) else null
-            if (binding.inputLayoutPageSize.helperText?.toString() != pageSizeHelp) {
-                binding.inputLayoutPageSize.helperText = pageSizeHelp
+            if (options.inputLayoutPageSize.helperText?.toString() != pageSizeHelp) {
+                options.inputLayoutPageSize.helperText = pageSizeHelp
             }
 
-            binding.toggleOrientation.checkIfNeeded(ORIENTATION_BUTTONS.getValue(settings.orientation))
-            binding.toggleOrientation.setButtonsEnabled(state.isOrientationEnabled)
-            binding.toggleLayout.checkIfNeeded(LAYOUT_BUTTONS.getValue(settings.layout))
-            binding.toggleLayout.setButtonsEnabled(state.isLayoutEnabled)
-            binding.toggleFit.checkIfNeeded(FIT_BUTTONS.getValue(settings.fitMode))
+            options.toggleOrientation.checkIfNeeded(ORIENTATION_BUTTONS.getValue(settings.orientation))
+            options.toggleOrientation.setButtonsEnabled(state.isOrientationEnabled)
+            options.toggleLayout.checkIfNeeded(LAYOUT_BUTTONS.getValue(settings.layout))
+            options.toggleLayout.setButtonsEnabled(state.isLayoutEnabled)
+            options.toggleFit.checkIfNeeded(FIT_BUTTONS.getValue(settings.fitMode))
 
             val marginChip = MARGIN_CHIPS.getValue(settings.marginPreset)
-            if (binding.chipGroupMargin.checkedChipId != marginChip) binding.chipGroupMargin.check(marginChip)
+            if (options.chipGroupMargin.checkedChipId != marginChip) options.chipGroupMargin.check(marginChip)
 
-            binding.layoutCustomMargins.isVisible = state.showCustomMargins
+            options.layoutCustomMargins.isVisible = state.showCustomMargins
             if (state.showCustomMargins) {
                 val m = settings.margins
-                binding.editMarginTop.showMm(m.topMm)
-                binding.editMarginBottom.showMm(m.bottomMm)
-                binding.editMarginLeft.showMm(m.leftMm)
-                binding.editMarginRight.showMm(m.rightMm)
+                options.editMarginTop.showMm(m.topMm)
+                options.editMarginBottom.showMm(m.bottomMm)
+                options.editMarginLeft.showMm(m.leftMm)
+                options.editMarginRight.showMm(m.rightMm)
             }
-            binding.inputLayoutMarginTop.showRangeError(
+            options.inputLayoutMarginTop.showRangeError(
                 SettingsError.MARGIN_TOP_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
             )
-            binding.inputLayoutMarginBottom.showRangeError(
+            options.inputLayoutMarginBottom.showRangeError(
                 SettingsError.MARGIN_BOTTOM_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
             )
-            binding.inputLayoutMarginLeft.showRangeError(
+            options.inputLayoutMarginLeft.showRangeError(
                 SettingsError.MARGIN_LEFT_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
             )
-            binding.inputLayoutMarginRight.showRangeError(
+            options.inputLayoutMarginRight.showRangeError(
                 SettingsError.MARGIN_RIGHT_OUT_OF_RANGE in errors, MARGIN_MIN, MARGIN_MAX
             )
 
-            binding.textContentError.isVisible = state.isContentTooSmall
+            options.textContentError.isVisible = state.isContentTooSmall
 
             binding.buttonNext.isEnabled = state.canContinue
         } finally {

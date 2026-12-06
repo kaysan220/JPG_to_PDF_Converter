@@ -22,10 +22,10 @@
 
             <!-- Mode -->
             <TextView
+                style="@style/Widget.JpgToPdf.SectionTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/export_mode"
-                android:textAppearance="?attr/textAppearanceTitleSmall" />
+                android:text="@string/export_mode" />
 
             <RadioGroup
                 android:id="@+id/radio_group_mode"
@@ -55,11 +55,11 @@
 
             <!-- Quality -->
             <TextView
+                style="@style/Widget.JpgToPdf.SectionTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_large"
-                android:text="@string/export_quality"
-                android:textAppearance="?attr/textAppearanceTitleSmall" />
+                android:text="@string/export_quality" />
 
             <com.google.android.material.button.MaterialButtonToggleGroup
                 android:id="@+id/toggle_quality"
@@ -259,10 +259,9 @@
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/button_generate"
+        style="@style/Widget.JpgToPdf.BottomButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="@dimen/spacing_medium"
-        android:layout_marginVertical="@dimen/spacing_small"
         android:text="@string/action_generate_pdf" />
 
 </LinearLayout>

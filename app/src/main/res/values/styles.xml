@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared view styles, so the same kind of element looks the same on every screen.
+     Colors come from theme attributes only, so light/dark and Dynamic Color apply. -->
+<resources>
+
+    <!-- Label above a group of options (Orientasi, Margin, Mode, Kualitas, ...). -->
+    <style name="Widget.JpgToPdf.SectionTitle" parent="">
+        <item name="android:textAppearance">?attr/textAppearanceTitleSmall</item>
+        <item name="android:textColor">?attr/colorOnSurface</item>
+    </style>
+
+    <!-- Inline warning/error line with the warning icon (invalid images, content too small). -->
+    <style name="Widget.JpgToPdf.WarningText" parent="">
+        <item name="android:textAppearance">?attr/textAppearanceBodyMedium</item>
+        <item name="android:textColor">?attr/colorError</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:drawablePadding">@dimen/spacing_small</item>
+        <item name="drawableStartCompat">@drawable/ic_warning</item>
+        <item name="drawableTint">?attr/colorError</item>
+    </style>
+
+    <!-- Secondary/explanatory text (descriptions, loading text, placeholders). -->
+    <style name="Widget.JpgToPdf.SupportingText" parent="">
+        <item name="android:textAppearance">?attr/textAppearanceBodyMedium</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+    </style>
+
+    <!-- Full-width primary button pinned to the bottom of a screen (Lanjut, Buat PDF). -->
+    <style name="Widget.JpgToPdf.BottomButton" parent="Widget.Material3.Button">
+        <item name="android:layout_marginStart">@dimen/spacing_medium</item>
+        <item name="android:layout_marginEnd">@dimen/spacing_medium</item>
+        <item name="android:layout_marginTop">@dimen/spacing_small</item>
+        <item name="android:layout_marginBottom">@dimen/spacing_small</item>
+    </style>
+
+    <!-- ‹ and › page buttons of the preview. -->
+    <style name="Widget.JpgToPdf.PageNavButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textSize">@dimen/preview_nav_text_size</item>
+    </style>
+
+</resources>

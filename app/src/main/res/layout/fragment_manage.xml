@@ -39,14 +39,13 @@
         <!-- Empty list while images are being read: explains the bar at the top. -->
         <TextView
             android:id="@+id/text_loading"
+            style="@style/Widget.JpgToPdf.SupportingText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:accessibilityLiveRegion="polite"
             android:padding="@dimen/spacing_large"
             android:text="@string/loading_images"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
 
         <LinearLayout
@@ -68,13 +67,12 @@
                 android:textAppearance="?attr/textAppearanceTitleMedium" />
 
             <TextView
+                style="@style/Widget.JpgToPdf.SupportingText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_small"
                 android:gravity="center"
-                android:text="@string/manage_empty_description"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="?attr/colorOnSurfaceVariant" />
+                android:text="@string/manage_empty_description" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/button_empty_add"
@@ -101,26 +99,20 @@
     <!-- Shown only when the session has images that cannot be read (skipped in the PDF). -->
     <TextView
         android:id="@+id/text_invalid_info"
+        style="@style/Widget.JpgToPdf.WarningText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="@dimen/spacing_medium"
         android:layout_marginTop="@dimen/spacing_small"
-        android:drawablePadding="@dimen/spacing_small"
-        android:gravity="center_vertical"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="?attr/colorError"
         android:visibility="gone"
-        app:drawableStartCompat="@drawable/ic_warning"
-        app:drawableTint="?attr/colorError"
         tools:text="@string/manage_invalid_info"
         tools:visibility="visible" />
 
     <com.google.android.material.button.MaterialButton
         android:id="@+id/button_next"
+        style="@style/Widget.JpgToPdf.BottomButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="@dimen/spacing_medium"
-        android:layout_marginVertical="@dimen/spacing_small"
         android:enabled="false"
         android:text="@string/action_next" />
 

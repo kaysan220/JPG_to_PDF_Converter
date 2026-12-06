@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T6.3, lalu M8, lalu M7.
+**Task berikutnya:** M8 (mulai T8.2, urutan di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -16,7 +16,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M3 — Engine PDF | ✅ |
 | M4 — Pengaturan & Pratinjau | ✅ |
 | M5 — Ekspor | ✅ |
-| M6 — Penyempurnaan UI | 🔄 |
+| M6 — Penyempurnaan UI | ✅ |
 | M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ⬜ |
 | M7 — Pengujian Akhir | ⬜ |
 
@@ -56,7 +56,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T5.6 | Mulai Baru & bersihkan cache | ✅ |
 | T6.1 | Empty/loading/error state | ✅ |
 | T6.2 | Pemulihan process death | ✅ |
-| T6.3 | Dark mode & konsistensi visual | 🔄 |
+| T6.3 | Dark mode & konsistensi visual | ✅ |
 | T8.2 | Kelola: dialog tinggalkan proyek + simpan draft | ⬜ |
 | T8.1 | Beranda: "Draft (jumlah foto)" | ⬜ |
 | T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ⬜ |
@@ -77,6 +77,25 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T6.3 — Dark mode & konsistensi visual — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 320 test, 0 gagal (tidak ada test baru; task ini UI/resource saja).
+- Yang dikerjakan:
+  - **Style bersama (`values/styles.xml`, baru):** `Widget.JpgToPdf.SectionTitle` (judul grup opsi), `SupportingText` (teks penjelas/loading/placeholder), `WarningText` (baris peringatan + ikon), `BottomButton` (tombol utama di bawah layar: Lanjut, Lanjut ke Ekspor, Buat PDF), `PageNavButton` (‹ ›). Warna hanya dari atribut tema, jadi terang/gelap & Dynamic Color ikut. Layout Beranda, Kelola, Pengaturan, Ekspor memakai style ini menggantikan atribut yang diulang.
+  - **Pratinjau (spec 04 §4):** halaman putih di atas area abu-abu (`colorSurfaceContainerHighest`) dengan bayangan tipis (`preview_page_elevation`), sehingga tepi halaman tetap terlihat di mode gelap. `ImageView` kini `wrap_content` di dalam `frame_preview_page`; ukuran render diambil dari frame (`SettingsFragment.setUpPreview`). Dimens baru: `preview_area_padding`, `preview_page_elevation`, `preview_nav_text_size`.
+  - **Pengaturan lanskap (langkah 5):** `layout-land/fragment_settings.xml` — pratinjau + navigasi halaman di kiri (2/5), opsi (scroll) + Lanjut ke Ekspor di kanan (3/5). Opsi dipindah ke `layout/content_settings_options.xml` (di-`include` dengan id `options`) agar potret & lanskap memakai kontrol yang sama tanpa duplikasi; id view sama. `SettingsFragment` mengakses kontrol opsi lewat `binding.options`.
+  - **Cek hardcode (langkah 4):** grep `layout*/` untuk `text/hint/contentDescription` literal, warna `#RRGGBB`, dan `textSize` angka → tidak ada.
+- Uji visual (emulator API 37, Dynamic Color aktif; `cmd uimode night yes/no`, rotasi lewat `user_rotation`). 3 gambar galeri (1 `truncated.jpg`, 1 `broken.jpg` sisa uji T2.6, 1 normal):
+  - **Beranda** terang ✅ / gelap ✅ (termasuk tombol "Lanjutkan (3 gambar)").
+  - **Kelola** terang ✅ / gelap ✅: nomor, tombol hapus/putar, penanda "Tidak bisa dibaca", baris peringatan, FAB, Lanjut — kontras cukup di kedua mode.
+  - **Pengaturan** terang ✅ / gelap ✅: halaman pratinjau tetap putih di mode gelap (margin Normal sementara agar tepi putih terlihat; dikembalikan ke Tanpa). Halaman 1 tampak hitam di kedua mode karena isi `truncated.jpg` (bagian yang tidak terdekode), bukan tema — engine sudah mengisi putih untuk alpha (`PdfGenerator`, `PdfPreviewRenderer`).
+  - **Pengaturan lanskap** gelap ✅ / terang ✅: pratinjau & opsi berdampingan, opsi bisa di-scroll, Lanjut ke Ekspor tetap di bawah kolom kanan; halaman pratinjau, margin, dan posisi scroll tetap setelah rotasi bolak-balik. Fokus field margin Kustom di lanskap → keyboard memakai mode layar penuh (extract mode) bawaan sistem, nilai tetap terlihat.
+  - **Ekspor** terang ✅ / gelap ✅: Idle dan kartu hasil "PDF siap" (2 halaman, 2 file, 54 kB); kartu hasil tetap setelah ganti tema.
+  - `logcat -b crash` tanpa entri aplikasi. Emulator dikembalikan ke mode terang + rotasi otomatis.
+  - **Belum diuji: palet statis fallback API 26–30** (tanpa Dynamic Color; tertunda sejak T0.2). Emulator yang tersedia hanya API 37. **Dimasukkan ke T7.1** (uji di emulator API ≤ 30, terang & gelap).
+- File diubah (daftar "File": `res/values*/`, layout): `res/values/styles.xml` (baru), `res/values/dimens.xml`, `res/layout/fragment_home.xml`, `res/layout/fragment_manage.xml`, `res/layout/fragment_settings.xml`, `res/layout/content_settings_options.xml` (baru), `res/layout-land/fragment_settings.xml` (baru), `res/layout/fragment_export.xml`.
+- File diubah di luar daftar "File" (alasan teknis): `ui/settings/SettingsFragment.kt` — kontrol opsi kini di layout `include` (`binding.options.*`), dan ukuran pratinjau diukur dari `frame_preview_page` karena `ImageView` sekarang `wrap_content`. Tanpa perubahan logika.
 
 ### T6.2 — Pemulihan process death — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL

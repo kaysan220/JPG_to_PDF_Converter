@@ -28,13 +28,12 @@
             android:textAppearance="?attr/textAppearanceHeadlineSmall" />
 
         <TextView
+            style="@style/Widget.JpgToPdf.SupportingText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_small"
             android:gravity="center"
-            android:text="@string/home_description"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+            android:text="@string/home_description" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/button_import"
@@ -73,13 +72,12 @@
         <!-- Shown with the indicator while picked images are being read. -->
         <TextView
             android:id="@+id/text_loading"
+            style="@style/Widget.JpgToPdf.SupportingText"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_small"
             android:accessibilityLiveRegion="polite"
             android:text="@string/loading_images"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="?attr/colorOnSurfaceVariant"
             android:visibility="gone" />
 
     </LinearLayout>
