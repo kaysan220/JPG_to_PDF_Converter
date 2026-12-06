@@ -42,7 +42,7 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
 
     private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
 
-    private val imageSources = ImageSourceLauncher(this, { session }, ::showMessage)
+    private val imageSources = ImageSourceLauncher(this, { session }, { binding.coordinator })
 
     private val adapter = ImageAdapter(
         onRemoveClick = { id -> session.removeImage(id) },
@@ -140,8 +140,6 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
                     session.events.collect { event ->
                         when (event) {
                             is SessionEvent.ImportFinished -> Unit // Already on this screen.
-                            is SessionEvent.LaunchCamera -> imageSources.launchCamera(event.uri)
-                            SessionEvent.CameraFileFailed -> showMessage(R.string.camera_prepare_failed)
                             is SessionEvent.ImageRemoved -> showUndoRemove(event.id)
                             SessionEvent.DraftSaved -> navigateHome()
                             SessionEvent.DraftSaveFailed -> showMessage(R.string.draft_save_failed)

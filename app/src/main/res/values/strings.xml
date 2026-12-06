@@ -6,6 +6,7 @@
     <string name="title_manage">Kelola Gambar</string>
     <string name="title_settings">Pengaturan PDF</string>
     <string name="title_export">Ekspor</string>
+    <string name="title_camera">Kamera</string>
 
     <!-- Actions -->
     <string name="action_next">Lanjut</string>
@@ -22,8 +23,20 @@
     <string name="action_draft">Draft (%1$d foto)</string>
     <string name="draft_saved">Draft disimpan</string>
     <string name="loading_images">Membaca gambar…</string>
-    <string name="camera_not_available">Tidak ada aplikasi kamera di perangkat ini.</string>
+    <string name="camera_not_available">Kamera tidak tersedia di perangkat ini.</string>
     <string name="camera_prepare_failed">Gagal menyiapkan kamera. Coba lagi.</string>
+
+    <!-- Camera -->
+    <string name="camera_permission_denied">Izin kamera ditolak. Izinkan kamera agar bisa mengambil foto, atau aktifkan di Pengaturan aplikasi.</string>
+    <string name="camera_permission_blocked">Izin kamera diblokir. Aktifkan di Pengaturan aplikasi.</string>
+    <string name="camera_permission_missing">Aplikasi butuh izin kamera untuk mengambil foto.</string>
+    <string name="action_open_settings">Pengaturan</string>
+    <string name="action_open_app_settings">Buka pengaturan aplikasi</string>
+    <string name="camera_start_failed">Kamera tidak bisa dibuka.</string>
+    <string name="camera_capture_failed">Gagal mengambil foto. Coba lagi.</string>
+    <string name="camera_shot_count">%1$d foto</string>
+    <string name="camera_shutter">Ambil foto</string>
+    <string name="action_done">Selesai</string>
 
     <!-- Manage -->
     <string name="manage_title_count">%1$d gambar</string>

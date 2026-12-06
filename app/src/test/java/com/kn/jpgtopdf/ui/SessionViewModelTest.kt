@@ -352,105 +352,127 @@ class SessionViewModelTest {
 
     // --- Camera ---
 
-    @Test
-    fun prepareCamera_createsFile_andEmitsLaunchCamera() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        val events = collectEvents(vm)
-
-        vm.prepareCamera()
+    /** One shot: create the file, "write" [size] bytes, report the result. Returns the URI. */
+    private suspend fun TestScope.capture(vm: SessionViewModel, saved: Boolean = true, size: Long = 1_000L): String {
+        val uri = vm.prepareCapture()!!
+        tempFiles.files[uri] = size
+        vm.addCapturedPhoto(uri, saved)
         advanceUntilIdle()
-        val uri = tempFiles.files.keys.single()
-        assertEquals(listOf(SessionEvent.LaunchCamera(uri)), events)
+        return uri
     }
 
     @Test
-    fun prepareCamera_creationFails_emitsCameraFileFailed() = runTest(dispatcher) {
+    fun addCapturedPhoto_fiveShots_joinInOrder_andCountGoesUp() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/gallery")
+        vm.startCameraVisit()
+        assertEquals(0, vm.cameraShotCount.value)
+
+        val uris = (1..5).map { n ->
+            capture(vm).also { assertEquals(n, vm.cameraShotCount.value) }
+        }
+        assertEquals(listOf("content://x/gallery") + uris, vm.uris())
+        assertTrue(vm.state.value.images.drop(1).all { it.isTempFile })
+    }
+
+    @Test
+    fun addCapturedPhoto_keepsShotOrder_whenMetadataFinishesLate() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        repository.gate = CompletableDeferred()
+        val first = vm.prepareCapture()!!
+        val second = vm.prepareCapture()!!
+        tempFiles.files[first] = 1_000L
+        tempFiles.files[second] = 1_000L
+        vm.addCapturedPhoto(first, saved = true)
+        vm.addCapturedPhoto(second, saved = true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.isLoading)
+
+        repository.gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(listOf(first, second), vm.uris())
+        assertFalse(vm.state.value.isLoading)
+    }
+
+    @Test
+    fun addCapturedPhoto_emitsImportFinished_forHomeToOpenKelola() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        val events = collectEvents(vm)
+        capture(vm)
+        assertEquals(listOf(SessionEvent.ImportFinished(1)), events)
+    }
+
+    @Test
+    fun addCapturedPhoto_failedOrEmpty_deletesFile_andCountStays() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        vm.startCameraVisit()
+
+        capture(vm, saved = false)
+        capture(vm, saved = true, size = 0L)
+        assertTrue(tempFiles.files.isEmpty())
+        assertTrue(vm.state.value.images.isEmpty())
+        assertEquals(0, vm.cameraShotCount.value)
+    }
+
+    @Test
+    fun prepareCapture_creationFails_returnsNull() = runTest(dispatcher) {
         tempFiles.failCreate = true
         val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        val events = collectEvents(vm)
-
-        vm.prepareCamera()
-        advanceUntilIdle()
-        assertEquals(listOf(SessionEvent.CameraFileFailed), events)
+        assertNull(vm.prepareCapture())
     }
 
     @Test
-    fun cameraSuccess_addsPhotoAsTempFile() = runTest(dispatcher) {
+    fun addCapturedPhoto_unknownUri_isDeletedAndIgnored() = runTest(dispatcher) {
         val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        val events = collectEvents(vm)
-        vm.prepareCamera()
         advanceUntilIdle()
-        val uri = tempFiles.files.keys.single()
-        tempFiles.files[uri] = 3_000_000L // The camera app wrote the photo.
-
-        vm.onCameraResult(true)
+        val stray = "content://app.fileprovider/camera/stray.jpg"
+        tempFiles.files[stray] = 1_000L
+        vm.addCapturedPhoto(stray, saved = true)
         advanceUntilIdle()
-        val image = vm.state.value.images.single()
-        assertEquals(uri, image.uri)
-        assertTrue(image.isTempFile)
-        assertTrue(uri in tempFiles.files)
-        assertEquals(SessionEvent.ImportFinished(1), events.last())
-    }
-
-    @Test
-    fun cameraCancelled_deletesFile() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        vm.prepareCamera()
-        advanceUntilIdle()
-
-        vm.onCameraResult(false)
-        advanceUntilIdle()
-        assertTrue(tempFiles.files.isEmpty())
         assertTrue(vm.state.value.images.isEmpty())
+        assertFalse(stray in tempFiles.files)
     }
 
     @Test
-    fun cameraSuccessButEmptyFile_deletesFile() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        vm.prepareCamera()
-        advanceUntilIdle()
-
-        vm.onCameraResult(true) // File is still 0 bytes.
-        advanceUntilIdle()
-        assertTrue(tempFiles.files.isEmpty())
-        assertTrue(vm.state.value.images.isEmpty())
-    }
-
-    @Test
-    fun pendingCameraUri_survivesRecreation() = runTest(dispatcher) {
+    fun capturedPhotosAndCount_surviveRecreation() = runTest(dispatcher) {
         val handle = SavedStateHandle()
         val first = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
-        first.prepareCamera()
         advanceUntilIdle()
-        val uri = tempFiles.files.keys.single()
-        tempFiles.files[uri] = 1_000L
+        first.startCameraVisit()
+        val uris = (1..3).map { capture(first) }
 
-        // Process death while the camera app is in front.
+        // Process death with the camera open.
         val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
-        restored.onCameraResult(true)
         advanceUntilIdle()
-        assertEquals(listOf(uri), restored.state.value.images.map { it.uri })
+        assertEquals(uris, restored.uris())
+        assertEquals(3, restored.cameraShotCount.value)
+        assertTrue(uris.all { it in tempFiles.files })
+
+        // A new visit counts from 0; the photos stay.
+        restored.startCameraVisit()
+        assertEquals(0, restored.cameraShotCount.value)
+        assertEquals(uris, restored.uris())
     }
 
     @Test
-    fun onCameraResult_withoutPendingCapture_doesNothing() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        vm.onCameraResult(true)
+    fun captureInterruptedByProcessDeath_isDeleted_photosKept() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         advanceUntilIdle()
-        assertTrue(vm.state.value.images.isEmpty())
-    }
+        val taken = capture(first)
+        val unfinished = first.prepareCapture()!!
+        tempFiles.files[unfinished] = 10L // Half written.
 
-    @Test
-    fun prepareCamera_deletesLeftoverPendingFile() = runTest(dispatcher) {
-        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
-        vm.prepareCamera()
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
         advanceUntilIdle()
-        val first = tempFiles.files.keys.single()
-
-        vm.prepareCamera() // The first result never arrived.
+        assertEquals(listOf(taken), restored.uris())
+        assertEquals(setOf(taken), tempFiles.files.keys)
+        // A late result for it is ignored.
+        restored.addCapturedPhoto(unfinished, saved = true)
         advanceUntilIdle()
-        assertFalse(first in tempFiles.files)
-        assertEquals(1, tempFiles.files.size)
+        assertEquals(listOf(taken), restored.uris())
     }
 
     // --- Mulai Baru & temp-file cleanup ---
@@ -526,12 +548,12 @@ class SessionViewModelTest {
     fun startNew_discardsPendingUndoAndCameraCapture() = runTest(dispatcher) {
         val vm = vmWithImages("content://x/1")
         vm.removeImage(vm.state.value.images.single().id)
-        vm.prepareCamera()
-        advanceUntilIdle()
+        val uri = vm.prepareCapture()!!
+        tempFiles.files[uri] = 1_000L
 
         vm.startNew()
         vm.undoRemove("id-0")
-        vm.onCameraResult(true)
+        vm.addCapturedPhoto(uri, saved = true)
         advanceUntilIdle()
         assertTrue(vm.state.value.images.isEmpty())
         assertTrue(tempFiles.files.isEmpty())
@@ -541,7 +563,7 @@ class SessionViewModelTest {
     fun cameraFileCreatedAfterCleanup_isKept() = runTest(dispatcher) {
         val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.startNew()
-        vm.prepareCamera() // Before any cleanup has run.
+        vm.prepareCapture() // Waits for the cleanup that startNew started.
         advanceUntilIdle()
         assertEquals(1, tempFiles.files.size)
     }

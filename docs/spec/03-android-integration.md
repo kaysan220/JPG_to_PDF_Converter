@@ -9,16 +9,14 @@
 - Validasi: MIME didukung **dan** `BitmapFactory` dengan `inJustDecodeBounds = true` menghasilkan lebar/tinggi > 0. Jika gagal → `isValid = false`.
 - Pembacaan metadata dijalankan di `Dispatchers.IO`.
 
-## 2. Kamera
-`ActivityResultContracts.TakePicture` (berbasis `ACTION_IMAGE_CAPTURE` + `EXTRA_OUTPUT`):
-1. `TempFileManager` membuat file kosong `cache/camera/IMG_<timestamp>.jpg`.
-2. URI dari `FileProvider` (authority `${applicationId}.fileprovider`, path di `res/xml/file_paths.xml`).
-3. URI disimpan di `SavedStateHandle` sebelum kamera dibuka (Activity bisa dihancurkan saat kamera terbuka).
-4. Hasil `true` dan file > 0 byte → masuk sesi dengan `isTempFile = true`. Selain itu file dihapus.
-5. Hasil adalah foto resolusi penuh, bukan thumbnail.
-
-**Jangan** mendeklarasikan izin `CAMERA` di manifest; jika dideklarasikan, intent kamera wajib meminta izin runtime.
-Jika tidak ada aplikasi kamera (`ActivityNotFoundException`), tampilkan pesan.
+## 2. Kamera (CameraX, beruntun — D27, T8.5)
+Layar dalam aplikasi `ui/camera/CameraFragment` (`PreviewView` + `ImageCapture`, `bindToLifecycle(viewLifecycleOwner)`), dibuka dari **Ambil Foto** (Beranda) dan menu **Kamera** (Kelola) lewat aksi global `action_global_camera`.
+1. `ImageSourceLauncher.takePhoto()`: tidak ada kamera (`FEATURE_CAMERA_ANY`) → pesan; izin `CAMERA` sudah ada → buka layar; belum → `RequestPermission`. Ditolak → pesan + arahan ke Pengaturan; ditolak permanen (tanpa rationale) → Snackbar dengan tombol **Pengaturan** (halaman info aplikasi).
+2. Tiap jepretan: `SessionViewModel.prepareCapture()` → `TempFileManager` membuat `cache/camera/IMG_<timestamp>.jpg` (URI `FileProvider`, dicatat sebagai *pending* di `SavedStateHandle`) → CameraX menulis JPEG ke `OutputStream` URI itu → `addCapturedPhoto(uri, saved)`. Berhasil dan file > 0 byte → masuk akhir sesi (`isTempFile = true`), penanda jumlah naik; selain itu file dihapus. Rana nonaktif sampai foto tersimpan, dan foto masuk sesi berurutan (Mutex).
+3. Kamera tetap terbuka. **Selesai**/Back → layar asal (dari Beranda: event `ImportFinished` membuka Kelola).
+4. Orientasi: `targetRotation` mengikuti perangkat (`OrientationEventListener`), CameraX menulis tag EXIF orientasi; rotasi EXIF dibaca seperti gambar lain.
+5. Jumlah foto kunjungan ini (`cameraShotCount`) di `SavedStateHandle`. Jepretan yang terpotong process death (masih *pending*) dihapus saat ViewModel dipulihkan.
+6. Izin hilang saat layar dibuka lagi (mis. dicabut) atau kamera gagal dibuka → pesan di layar (tidak crash), plus tombol buka pengaturan untuk izin.
 
 ## 3. Kelola gambar
 - `RecyclerView` + `ListAdapter` + `DiffUtil` (berdasarkan `id`) + `ItemTouchHelper`.
@@ -90,7 +88,7 @@ Aturan:
 4. ZIP dibuat dengan `java.util.zip.ZipOutputStream`.
 
 ## 7. Izin
-Tidak ada izin runtime. Photo Picker, SAF, intent kamera, dan FileProvider tidak memerlukannya. Manifest **tidak** mendeklarasikan `CAMERA`, `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, atau `WRITE_EXTERNAL_STORAGE`.
+Satu izin runtime: `CAMERA` (D27), diminta saat kamera dibuka; `uses-feature android.hardware.camera required="false"`. Photo Picker, SAF, dan FileProvider tidak memerlukan izin. Manifest **tidak** mendeklarasikan `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, atau `WRITE_EXTERNAL_STORAGE` (yang terakhir berubah di T8.11).
 
 ## 8. State & lifecycle
 | Kategori | Isi | Tempat |

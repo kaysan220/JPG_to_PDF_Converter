@@ -28,7 +28,7 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
 
     private val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
 
-    private val imageSources = ImageSourceLauncher(this, { session }, ::showMessage)
+    private val imageSources = ImageSourceLauncher(this, { session }, { binding.root })
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -56,9 +56,8 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
                 launch {
                     session.events.collect { event ->
                         when (event) {
+                            // Also after returning from the camera with new photos.
                             is SessionEvent.ImportFinished -> navigateToManage()
-                            is SessionEvent.LaunchCamera -> imageSources.launchCamera(event.uri)
-                            SessionEvent.CameraFileFailed -> showMessage(R.string.camera_prepare_failed)
                             is SessionEvent.ImageRemoved -> Unit // Only raised on Manage.
                             SessionEvent.DraftSaved, SessionEvent.DraftSaveFailed -> Unit // Only raised on Manage.
                             SessionEvent.DraftOpened -> navigateToManage()

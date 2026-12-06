@@ -4,6 +4,16 @@
     android:id="@+id/nav_graph"
     app:startDestination="@id/homeFragment">
 
+    <!-- Ambil Foto (Beranda) and Kamera (Kelola); Selesai/Back returns to the screen it came from. -->
+    <action
+        android:id="@+id/action_global_camera"
+        app:destination="@id/cameraFragment" />
+
+    <fragment
+        android:id="@+id/cameraFragment"
+        android:name="com.kn.jpgtopdf.ui.camera.CameraFragment"
+        android:label="@string/title_camera" />
+
     <fragment
         android:id="@+id/homeFragment"
         android:name="com.kn.jpgtopdf.ui.home.HomeFragment"

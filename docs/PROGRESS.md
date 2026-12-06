@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.5 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.8 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -61,7 +61,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.1 | Beranda: "Draft (jumlah foto)" | ✅ |
 | T8.3 | Kelola: tampilan Grid/List menggantikan Urutkan | ✅ |
 | T8.4 | Kelola: pratinjau foto dengan hapus & geser | ✅ |
-| T8.5 | Kamera beruntun dengan CameraX | ⬜ |
+| T8.5 | Kamera beruntun dengan CameraX | ✅ |
 | T8.8 | Pengaturan: editor foto (crop, putar, hapus, geser, tambah) | ⬜ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ⬜ |
@@ -77,6 +77,28 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.5 — Kamera beruntun dengan CameraX — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 342 test, 0 gagal, 0 dilewati (8 test kamera lama `prepareCamera`/`onCameraResult` diganti 8 test baru; 2 test `startNew`/cleanup disesuaikan).
+- Versi: CameraX **1.7.0** (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`; satu `version.ref = camerax`), stabil terbaru saat task.
+- Yang dikerjakan:
+  - **Layar baru** `ui/camera/CameraFragment` + `fragment_camera.xml` (`PreviewView`, rana FAB, penanda "n foto", **Selesai**, area pesan + tombol "Buka pengaturan aplikasi"). Aksi global `action_global_camera` di `nav_graph`; Selesai/Back = `popBackStack` ke layar asal. Dari Beranda, event `ImportFinished` yang tertunda lalu membuka Kelola (perilaku impor yang sama).
+  - **Jepretan:** `SessionViewModel.prepareCapture()` (suspend) membuat `cache/camera/IMG_<timestamp>.jpg` dan mencatatnya sebagai *pending* (`pending_camera_captures` di `SavedStateHandle`) → CameraX menulis ke `OutputStream` URI FileProvider → `addCapturedPhoto(uri, saved)`. Foto masuk akhir sesi berurutan (Mutex), `cameraShotCount` naik; gagal/0 byte/URI tak dikenal → file dihapus. Rana nonaktif sampai foto tersimpan.
+  - **State:** `cameraShotCount` (`camera_shot_count`) di `SavedStateHandle`, direset `startCameraVisit()` hanya saat layar dibuka baru. Saat ViewModel dipulihkan, jepretan *pending* (terpotong process death) dihapus.
+  - **Orientasi:** `targetRotation` dari rotasi layar saat bind lalu mengikuti `OrientationEventListener`; CameraX menulis EXIF orientasi.
+  - **Izin (`ImageSourceLauncher`):** tanpa `FEATURE_CAMERA_ANY` → "Kamera tidak tersedia…"; belum ada izin → `RequestPermission`; ditolak → pesan + arahan ke Pengaturan; ditolak permanen → Snackbar dengan tombol **Pengaturan** (`ACTION_APPLICATION_DETAILS_SETTINGS`). `CameraFragment` mengecek ulang izin setiap `STARTED`; kamera gagal dibind/tidak ada → pesan di layar (tidak crash).
+  - **Dihapus (jalur T1.5):** `TakePicture`, `prepareCamera`, `onCameraResult`, event `LaunchCamera`/`CameraFileFailed`, key `pending_camera_uri`.
+  - Manifest: `uses-permission CAMERA` + `uses-feature android.hardware.camera required="false"`.
+- File diubah: `gradle/libs.versions.toml`, `app/build.gradle.kts`, `AndroidManifest.xml`, baru `ui/camera/CameraFragment.kt`, `res/layout/fragment_camera.xml`, `res/navigation/nav_graph.xml`, `ui/ImageSourceLauncher.kt`, `ui/SessionViewModel.kt`, `res/values/strings.xml`, `SessionViewModelTest.kt`; dokumen `00-overview` §3 (F02) & §5, `03-integrasi` §2 & §7.
+- Di luar daftar "File" (alasan teknis): `ui/home/HomeFragment.kt` dan `ui/manage/ManageFragment.kt` (konstruktor `ImageSourceLauncher` kini menerima view Snackbar; cabang event kamera lama dihapus); baru `res/drawable/ic_camera.xml` (ikon rana). `TempFileManager.kt` **tidak perlu diubah** (`createCameraFile` dipakai apa adanya). `DECISIONS.md` D27 sudah ada, tidak diubah.
+- Uji manual (emulator API 37, kamera virtual):
+  - Izin ditolak sekali → Snackbar "Izin kamera ditolak…" ✅; ditolak lagi ("jangan tanya lagi") → Snackbar "Izin kamera diblokir…" + tombol **Pengaturan** ✅ (ketukan tombolnya tidak sempat diuji — Snackbar sudah hilang).
+  - Beruntun dari Beranda: 5 jepretan → penanda 1…5, kamera tetap terbuka, 5 file ~200 KB di `cache/camera` ✅. Rotasi layar (lanskap) di kamera → "5 foto" tetap ✅.
+  - Process death (Home → `run-as kill` → buka dari launcher) dengan 3 foto → kembali ke Kamera "3 foto" ✅; 1 jepretan lagi → **Selesai** → Kelola "4 gambar" berurutan, thumbnail tegak (tidak salah putar) ✅.
+  - Dari Kelola: Tambah → Kamera → 1 jepretan → Back → Kelola "5 gambar" ✅. Buffer `logcat -b crash` kosong ✅.
+  - **Belum diuji:** perangkat nyata (orientasi EXIF saat perangkat benar-benar diputar; di emulator rotasi dipaksa lewat `user_rotation` sehingga sensor virtual tetap potret), perangkat tanpa kamera, tombol Pengaturan.
+  - Catatan uji: `am start -n` saat aplikasi sudah dipulihkan membuat MainActivity **kedua** di task yang sama; ViewModel baru instance itu (sesi kosong) membersihkan `cache/camera`, sehingga foto instance di bawahnya hilang. Bukan jalur normal (launcher memakai task yang ada) dan sudah ada sejak T5.6/T6.2 → dicatat di Usulan.
+  - Pengaturan emulator dikembalikan: auto-rotate 1, izin kamera diberikan.
 
 ### T8.4 — Kelola: ketuk foto → pratinjau dengan hapus & geser — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 342 test, 0 gagal, 0 dilewati (+8: `ImageListOpsTest.indexAfterRemove` ×5, `SessionViewModelTest` ×3).
@@ -792,6 +814,7 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
+- **Instance MainActivity ganda membersihkan cache (dari T8.5):** intent eksplisit tanpa kategori launcher (mis. `am start -n`, shortcut pihak ketiga) bisa membuat MainActivity kedua; ViewModel sesi barunya menganggap "aplikasi dibuka tanpa sesi" dan memanggil `clearAll()`, menghapus foto kamera milik instance lain. Usul: `android:launchMode="singleTask"` pada MainActivity, atau membersihkan cache hanya saat proses baru dimulai (di `Application`), bukan per ViewModel.
 - ✅ **Dialog Mulai Baru tahan rotasi (dari T5.6)** — diputuskan pengguna 2026-12-06: dimasukkan ke **T6.2**; dikerjakan 2026-12-06 di T6.2 (juga pulih setelah process death). Dialog konfirmasi Mulai Baru di `ExportFragment` (`AlertDialog` biasa) hilang saat rotasi/recreate dan harus tetap terbuka setelahnya (mis. simpan flag di `onSaveInstanceState` lalu buka lagi, seperti viewer, atau `DialogFragment`). Dialog lihat gambar di `ManageFragment` **sudah** tahan rotasi (`viewerImageId` disimpan di `onSaveInstanceState` dan dibuka lagi), jadi tidak perlu diubah.
 - ✅ **Unit test untuk T4.4** — disetujui & dikerjakan 2026-12-05 di T4.4. Usulan asli: `SettingsRepositoryImpl.sanitize` (margin di luar batas, settings tidak valid → default) dan `SessionViewModel` dengan `FakeSettingsRepository`: sesi baru memakai nilai tersimpan, nilai yang sudah diubah pengguna tidak ditimpa hasil muat, perubahan valid disimpan, nilai tidak valid tidak disimpan, nilai terakhir menang saat berubah cepat, `exportMode`/`quality` dipulihkan dari `SavedStateHandle`. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test pratinjau (dari T4.3)** — disetujui & dikerjakan 2026-12-05 di T4.3 (`SettingsPreviewTest`). Usulan asli: `SettingsViewModelTest` dengan `PdfRepository` palsu + waktu virtual: debounce (perubahan cepat → satu generate), settings tidak valid tidak memicu generate, koreksi halaman saat jumlah halaman berkurang, navigasi ‹ › di batas, pemetaan error. Belum dikerjakan karena tidak diminta task.

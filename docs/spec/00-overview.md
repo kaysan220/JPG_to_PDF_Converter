@@ -23,7 +23,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | ID | Fitur | Ringkasan |
 |---|---|---|
 | F01 | Impor | Galeri (Photo Picker) atau file manager, banyak gambar |
-| F02 | Kamera | Kamera sistem, resolusi penuh |
+| F02 | Kamera | Kamera dalam aplikasi (CameraX, D27), beruntun: tetap terbuka, tiap foto langsung masuk sesi, penanda jumlah |
 | F03 | Daftar gambar | Grid atau List, thumbnail bernomor + jumlah |
 | F04 | Tambah | Tambah ke sesi berjalan |
 | F05 | Hapus | Hapus dari sesi |
@@ -84,6 +84,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | AndroidX ExifInterface | EXIF |
 | AndroidX DocumentFile | Tulis ke folder SAF |
 | AndroidX DataStore Preferences | Pengaturan |
+| AndroidX CameraX (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`) | Kamera beruntun dalam aplikasi (D27, T8.5) |
 | JUnit, kotlinx-coroutines-test | Unit test |
 | AndroidX Test (JUnit ext, runner) | Uji instrumentasi |
 

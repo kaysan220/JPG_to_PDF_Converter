@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- In-app CameraX screen (D27), requested at runtime. The camera is optional: without one
+         the app still imports from gallery and files. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-permission android:name="android.permission.CAMERA" />
+
     <application
         android:name=".JpgToPdfApp"
         android:allowBackup="true"
@@ -26,8 +33,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Shares cache files (camera output) by URI. No CAMERA permission: the camera intent
-             does not need one, and declaring it would force a runtime request. -->
+        <!-- Shares app files (camera photos, draft photos, exports) by URI. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

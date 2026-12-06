@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class SessionState(
     val images: List<ImageItem> = emptyList(),
@@ -44,12 +46,6 @@ data class SessionState(
 sealed interface SessionEvent {
     /** All running imports finished and at least one image was added since the last idle state. */
     data class ImportFinished(val addedCount: Int) : SessionEvent
-
-    /** The camera output file is ready: launch `TakePicture` with [uri], then call `onCameraResult`. */
-    data class LaunchCamera(val uri: String) : SessionEvent
-
-    /** The camera output file could not be created. */
-    data object CameraFileFailed : SessionEvent
 
     /**
      * Image [id] was removed. Show an undo Snackbar: Undo → `undoRemove(id)`,
@@ -146,6 +142,17 @@ class SessionViewModel(
     /** Number of photos in the saved draft; 0 when there is none. Kept up to date by this ViewModel. */
     val draftCount: StateFlow<Int> = _draftCount.asStateFlow()
 
+    private val _cameraShotCount = MutableStateFlow(savedStateHandle.get<Int>(KEY_CAMERA_SHOTS) ?: 0)
+
+    /**
+     * Photos added to the session since the camera screen was opened ([startCameraVisit]);
+     * survives rotation and process death.
+     */
+    val cameraShotCount: StateFlow<Int> = _cameraShotCount.asStateFlow()
+
+    // Captured photos join the session one at a time, in the order they were taken.
+    private val captureMutex = Mutex()
+
     private val _draftSavedNotice = MutableStateFlow(false)
 
     /**
@@ -180,7 +187,6 @@ class SessionViewModel(
     // only touched on the main thread.
     private var activeLoads = 0
     private var addedWhileLoading = 0
-    private var isPreparingCamera = false
     private var isSavingDraft = false
     private var isOpeningDraft = false
 
@@ -227,9 +233,14 @@ class SessionViewModel(
             storedLoaded.complete(Unit)
         }
         viewModelScope.launch { _draftCount.value = draftRepository.load()?.images?.size ?: 0 }
-        // No session to restore (fresh start, not process death): every temp file is a leftover.
-        if (_state.value.images.isEmpty() && !savedStateHandle.contains(KEY_PENDING_CAMERA_URI)) {
+        // Captures that were still being written when the old process died: never complete.
+        val interruptedCaptures = pendingCaptures()
+        savedStateHandle.remove<ArrayList<String>>(KEY_PENDING_CAPTURES)
+        if (_state.value.images.isEmpty()) {
+            // No session to restore (fresh start, or nothing taken yet): every temp file is a leftover.
             clearTempFiles()
+        } else if (interruptedCaptures.isNotEmpty()) {
+            viewModelScope.launch { interruptedCaptures.forEach { tempFiles.deleteFile(it) } }
         }
         // Images came from SavedStateHandle: their read access may have ended with the old process.
         if (_state.value.images.any { it.isValid }) recheckRestoredImages()
@@ -337,49 +348,64 @@ class SessionViewModel(
         }
     }
 
+    /** The camera screen opened (not recreated): [cameraShotCount] starts again from 0. */
+    fun startCameraVisit() {
+        setCameraShotCount(0)
+    }
+
     /**
-     * Creates the camera output file and emits [SessionEvent.LaunchCamera].
-     *
-     * The URI is saved in [SavedStateHandle] before the camera opens, because the Activity
-     * (or the whole process) may be destroyed while the camera app is in front.
+     * Creates the output file `cache/camera/IMG_<timestamp>.jpg` for one capture and returns its
+     * URI, or null if it could not be created. Then call [addCapturedPhoto] with the result.
+     * The URI is remembered as pending, so a capture cut short by process death is cleaned up.
      */
-    fun prepareCamera() {
-        if (isPreparingCamera) return
-        isPreparingCamera = true
+    suspend fun prepareCapture(): String? {
+        cleanupJob?.join() // A running cleanup must not delete the new file.
+        val uri = tempFiles.createCameraFile() ?: return null
+        savedStateHandle[KEY_PENDING_CAPTURES] = ArrayList(pendingCaptures() + uri)
+        return uri
+    }
+
+    /**
+     * Result of the capture into [uri] (from [prepareCapture]). A [saved], non-empty photo joins
+     * the end of the session as a temp file and [cameraShotCount] goes up; otherwise the file is
+     * deleted. Photos join in the order of these calls, even if reading their metadata takes
+     * different times. Unknown URIs (e.g. after [startNew]) are deleted.
+     */
+    fun addCapturedPhoto(uri: String, saved: Boolean) {
+        val pending = pendingCaptures()
+        val wasPending = uri in pending
+        if (wasPending) savedStateHandle[KEY_PENDING_CAPTURES] = ArrayList(pending - uri)
+        val generation = sessionGeneration
+        activeLoads++
+        _state.update { it.copy(isLoading = true) }
         viewModelScope.launch {
             try {
-                // A leftover from a capture whose result never arrived.
-                savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)?.let { tempFiles.deleteFile(it) }
-                cleanupJob?.join()
-
-                val uri = tempFiles.createCameraFile()
-                if (uri == null) {
-                    _events.trySend(SessionEvent.CameraFileFailed)
-                } else {
-                    savedStateHandle[KEY_PENDING_CAMERA_URI] = uri
-                    _events.trySend(SessionEvent.LaunchCamera(uri))
+                captureMutex.withLock {
+                    if (!wasPending || !saved || generation != sessionGeneration || tempFiles.fileSize(uri) <= 0) {
+                        tempFiles.deleteFile(uri)
+                        return@withLock
+                    }
+                    val items = loadImages(listOf(uri), isTemp = true)
+                    if (generation == sessionGeneration) {
+                        updateImages { ImageListOps.add(it, items) }
+                        addedWhileLoading += items.size
+                        setCameraShotCount(_cameraShotCount.value + items.size)
+                    } else {
+                        items.forEach { tempFiles.deleteFile(it.uri) }
+                    }
                 }
             } finally {
-                isPreparingCamera = false
+                finishLoad()
             }
         }
     }
 
-    /**
-     * Result of the camera launched for [SessionEvent.LaunchCamera]; also call it with `false`
-     * when the camera could not be launched. A saved, non-empty photo joins the session as a
-     * temp file; otherwise the file is deleted.
-     */
-    fun onCameraResult(success: Boolean) {
-        val uri = savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI) ?: return
-        val generation = sessionGeneration
-        viewModelScope.launch {
-            if (success && tempFiles.fileSize(uri) > 0 && generation == sessionGeneration) {
-                addImages(listOf(uri), isTemp = true)
-            } else {
-                tempFiles.deleteFile(uri)
-            }
-        }
+    private fun pendingCaptures(): List<String> =
+        savedStateHandle.get<ArrayList<String>>(KEY_PENDING_CAPTURES).orEmpty()
+
+    private fun setCameraShotCount(count: Int) {
+        _cameraShotCount.value = count
+        savedStateHandle[KEY_CAMERA_SHOTS] = count
     }
 
     /**
@@ -464,7 +490,7 @@ class SessionViewModel(
         addedWhileLoading = 0
         lastRemoved = null
         _unreadableAfterRestore.value = 0
-        savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)
+        savedStateHandle.remove<ArrayList<String>>(KEY_PENDING_CAPTURES)
         savedStateHandle.remove<Boolean>(KEY_FROM_DRAFT)
         updateImages { emptyList() }
         clearTempFiles()
@@ -573,7 +599,8 @@ class SessionViewModel(
 
     private companion object {
         const val KEY_IMAGES = "session_images"
-        const val KEY_PENDING_CAMERA_URI = "pending_camera_uri"
+        const val KEY_PENDING_CAPTURES = "pending_camera_captures"
+        const val KEY_CAMERA_SHOTS = "camera_shot_count"
         const val KEY_SETTINGS = "session_settings"
         const val KEY_EXPORT_MODE = "session_export_mode"
         const val KEY_QUALITY = "session_quality"
