@@ -36,7 +36,7 @@ Toleransi perbandingan float: `0.01f`.
 | Kelola | Tambah, hapus + urungkan, seret, ganti Grid/List, putar |
 | EXIF | Foto potret kamera tidak miring di thumbnail, pratinjau, dan PDF |
 | Layout & margin | Hasil PDF sama dengan pratinjau |
-| Orientasi | Potret, Lanskap, Otomatis dengan gambar campuran |
+| Orientasi | Otomatis dengan gambar campuran (opsi Orientasi dan 2/4 per halaman dihapus dari UI, D31); pengaturan lama dipaksa AUTO/ONE tanpa crash |
 | Fitting | Pas, Penuh |
 | Ekspor | Satu PDF, folder, ZIP; nama file benar |
 | Kualitas | Bandingkan visual & ukuran tiap preset |

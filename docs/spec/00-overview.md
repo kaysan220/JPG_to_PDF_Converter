@@ -32,8 +32,8 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | F08 | ~~Putar 90° dari daftar~~ (dipindah ke editor, D34) | Putar kanan dan kiri di editor foto (T8.8b) |
 | F09 | Rotasi EXIF | Otomatis |
 | F10 | Ukuran halaman | A3, A4, A5, F4, Letter, Legal, Sesuai Gambar, Kustom |
-| F11 | Orientasi | Potret, Lanskap, Otomatis |
-| F12 | Layout | 1, 2, 4 per halaman |
+| F11 | ~~Orientasi~~ | Dihapus dari UI (D31, T8.9); dikunci Otomatis |
+| F12 | ~~Layout~~ | Dihapus dari UI (D31, T8.9); dikunci 1 gambar per halaman |
 | F13 | Margin | Preset atau kustom per sisi |
 | F14 | Penyesuaian | Pas (Contain), Penuh (Cover) |
 | F15 | Pratinjau | Halaman asli dari engine, diperbarui saat pengaturan berubah |

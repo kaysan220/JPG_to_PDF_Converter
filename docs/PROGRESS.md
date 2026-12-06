@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.9 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.10 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -68,7 +68,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ✅ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ✅ |
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ✅ |
-| T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ⬜ |
+| T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ✅ |
 | T8.10 | Ekspor: label "Mode" → "Ekspor" | ⬜ |
 | T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ⬜ |
 | T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ⬜ |
@@ -80,6 +80,12 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.9 — Pengaturan: hapus Orientasi & Gambar per halaman — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL.
+- Yang dikerjakan: kedua bagian dihapus dari `content_settings_options.xml` (potret & lanskap memakai include yang sama); `SettingsFragment` (toggle/render), `SettingsViewModel` (`onOrientationSelected`, `onLayoutSelected`, `isOrientationEnabled`, `isLayoutEnabled`), string terkait dihapus. Nilai lama dipaksa `AUTO`/`ONE` di `SettingsRepositoryImpl.sanitize` (DataStore), `PdfSettingsCodec` di `SessionViewModel` (`SavedStateHandle`), dan `DraftCodec.readSettings` (draft). Nilai lama tidak membuat crash/null. `Orientation`, `LayoutPreset`, `CalculatePageLayoutUseCase` tidak diubah.
+- Test: `SettingsViewModelTest`, `SettingsPreviewTest` (pemicu diganti margin/fit), `SettingsRepositoryImplTest`, `SessionViewModelTest`, `DraftCodecTest` diperbarui + test baru nilai lama dipaksa AUTO/ONE.
+- Uji manual di perangkat: belum dijalankan (lihat laporan).
 
 ### T8.7 — Pengaturan: teks "Klik foto untuk pratinjau dan edit lanjutan" — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL (tidak ada test baru: sesuai rencana T8.7, uji manual).

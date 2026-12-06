@@ -36,6 +36,8 @@ Kustom diisi dalam bentuk potret; orientasi tetap berlaku.
 - Layout dipaksa 1/halaman, orientasi diabaikan (mengikuti gambar).
 
 ## 3. Orientasi
+> **D31 (T8.9):** opsi Orientasi dan Gambar per halaman tidak lagi dapat dipilih. Nilai selalu **AUTO** dan **1/halaman**; nilai lama dari DataStore, `SavedStateHandle`, dan draft dipaksa ke nilai itu. Aturan 2 dan 4 per halaman di bawah tetap ada di kode domain tetapi tidak dapat dicapai dari UI.
+
 - **PORTRAIT / LANDSCAPE**: berlaku untuk semua halaman.
 - **AUTO**, per halaman, berdasarkan gambar yang ada di halaman itu:
   - Gambar dianggap lanskap jika `orientedWidth > orientedHeight`, potret jika lebih kecil, persegi jika sama.
