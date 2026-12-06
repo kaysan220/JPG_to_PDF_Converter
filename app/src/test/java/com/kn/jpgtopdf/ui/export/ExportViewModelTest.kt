@@ -43,7 +43,7 @@ class ExportViewModelTest {
         override suspend fun createCameraFile(): String? = null
         override suspend fun fileSize(uri: String): Long = 0L
         override suspend fun deleteFile(uri: String) = Unit
-        override suspend fun clearCamera() = Unit
+        override suspend fun clearAll() = Unit
     }
 
     private lateinit var scheduler: TestCoroutineScheduler

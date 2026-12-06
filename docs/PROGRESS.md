@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T5.6
+**Task berikutnya:** T6.1
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -12,7 +12,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M2 — Kelola Gambar | ✅ |
 | M3 — Engine PDF | ✅ |
 | M4 — Pengaturan & Pratinjau | ✅ |
-| M5 — Ekspor | 🔄 |
+| M5 — Ekspor | ✅ |
 | M6 — Penyempurnaan UI | ⬜ |
 | M7 — Pengujian Akhir | ⬜ |
 
@@ -49,7 +49,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T5.3 | Simpan satu PDF / ZIP | ✅ |
 | T5.4 | Simpan ke folder | ✅ |
 | T5.5 | Bagikan | ✅ |
-| T5.6 | Mulai Baru & bersihkan cache | ⬜ |
+| T5.6 | Mulai Baru & bersihkan cache | ✅ |
 | T6.1 | Empty/loading/error state | ⬜ |
 | T6.2 | Pemulihan process death | ⬜ |
 | T6.3 | Dark mode & konsistensi visual | ⬜ |
@@ -59,6 +59,24 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T5.6 — Mulai Baru & bersihkan cache — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL
+- Test: `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 313 test, 0 gagal (+6). `SessionViewModelTest`: `freshSession_clearsLeftoverTempFiles`, `restoredSession_keepsTempFiles`, `startNew_emptiesImages_keepsSettings_andClearsTempFiles`, `startNew_dropsImportStillRunning`, `startNew_discardsPendingUndoAndCameraCapture`, `cameraFileCreatedAfterCleanup_isKept`.
+- Uji manual (emulator API 37):
+  - Ada sisa `export/*.zip` + `preview/preview.pdf` dari sesi lama → force-stop → buka aplikasi → `cache/camera`, `export`, `preview` kosong ✅ (pembersihan saat dibuka tanpa sesi).
+  - Impor 2 gambar → Pengaturan (pratinjau dibuat) → Ekspor ZIP → `export/…zip` + `preview/preview.pdf` ada → **Mulai Baru** → dialog "Mulai sesi baru?" → **Mulai Baru** → kembali ke Beranda tanpa tombol Up dan tanpa "Lanjutkan"; `run-as … ls -R cache` → ketiga folder **kosong** ✅.
+  - Back di Beranda menutup aplikasi (back stack bersih) ✅. Pengaturan (Lanskap, 4/halaman, Lebar, ZIP, Tinggi) tetap. `logcat -b crash` tanpa entri aplikasi.
+  - Foto kamera tidak diuji manual di emulator; `camera/` ikut dibersihkan lewat `clearAll` yang sama (diuji di unit test).
+- File diubah (daftar "File"): `ui/export/ExportFragment.kt` (tombol + dialog konfirmasi `MaterialAlertDialogBuilder`, `popBackStack(homeFragment)`, tombol nonaktif saat membuat/menyimpan), `ui/SessionViewModel.kt` (`startNew()`, pembersihan saat init tanpa sesi tersimpan, `sessionGeneration` untuk impor yang masih berjalan, `cleanupJob` agar file kamera baru tidak ikut terhapus), `data/storage/TempFileManager.kt` (`clearAll()`: `camera/`, `preview/`, `export/`).
+- File diubah di luar daftar "File" (alasan teknis):
+  - `domain/repository/TempFileRepository.kt`: `clearCamera()` (tidak pernah dipakai) diganti `clearAll()` agar ViewModel bisa menghapus ketiga folder lewat kontrak domain.
+  - `res/layout/fragment_export.xml`: tombol teks `button_start_new` (`spec/04-ui.md` layar Ekspor).
+  - `res/values/strings.xml`: `action_start_new`, `start_new_title`, `start_new_message`.
+  - Test: `SessionViewModelTest.kt` (+6 test; 3 test hapus-file kini menaruh file **setelah** VM dibuat, karena VM baru membersihkan cache), fake `TempFileRepository` di `ExportViewModelTest`, `SettingsPreviewTest`, `SettingsViewModelTest` (rename `clearCamera` → `clearAll`).
+- **`JpgToPdfApp.kt` tidak diubah.** Di `Application.onCreate` belum diketahui apakah ada sesi yang akan dipulihkan (setelah process death, `SavedStateHandle` baru tersedia saat Activity/ViewModel dibuat), sehingga membersihkan di sana bisa menghapus foto kamera milik sesi yang dipulihkan. Pembersihan dipindah ke `init` `SessionViewModel`: dijalankan hanya jika tidak ada gambar tersimpan dan tidak ada tangkapan kamera tertunda.
+- Catatan:
+  - Dialog konfirmasi berupa `AlertDialog` biasa: hilang saat rotasi. **Dijadwalkan di T6.2** (lihat "Usulan").
 
 ### T5.5 — Bagikan — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL
@@ -638,6 +656,7 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
+- ✅ **Dialog Mulai Baru tahan rotasi (dari T5.6)** — diputuskan pengguna 2026-12-06: dimasukkan ke **T6.2**. Dialog konfirmasi Mulai Baru di `ExportFragment` (`AlertDialog` biasa) hilang saat rotasi/recreate dan harus tetap terbuka setelahnya (mis. simpan flag di `onSaveInstanceState` lalu buka lagi, seperti viewer, atau `DialogFragment`). Dialog lihat gambar di `ManageFragment` **sudah** tahan rotasi (`viewerImageId` disimpan di `onSaveInstanceState` dan dibuka lagi), jadi tidak perlu diubah.
 - ✅ **Unit test untuk T4.4** — disetujui & dikerjakan 2026-12-05 di T4.4. Usulan asli: `SettingsRepositoryImpl.sanitize` (margin di luar batas, settings tidak valid → default) dan `SessionViewModel` dengan `FakeSettingsRepository`: sesi baru memakai nilai tersimpan, nilai yang sudah diubah pengguna tidak ditimpa hasil muat, perubahan valid disimpan, nilai tidak valid tidak disimpan, nilai terakhir menang saat berubah cepat, `exportMode`/`quality` dipulihkan dari `SavedStateHandle`. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test pratinjau (dari T4.3)** — disetujui & dikerjakan 2026-12-05 di T4.3 (`SettingsPreviewTest`). Usulan asli: `SettingsViewModelTest` dengan `PdfRepository` palsu + waktu virtual: debounce (perubahan cepat → satu generate), settings tidak valid tidak memicu generate, koreksi halaman saat jumlah halaman berkurang, navigasi ‹ › di batas, pemetaan error. Belum dikerjakan karena tidak diminta task.
 - ✅ **Unit test untuk T4.1** — disetujui & dikerjakan 2026-12-05 di T4.1 (`SettingsViewModelTest`, test codec di `SessionViewModelTest`).

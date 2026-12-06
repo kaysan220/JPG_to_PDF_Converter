@@ -69,7 +69,11 @@ class SessionViewModelTest {
 
         override suspend fun fileSize(uri: String): Long = files[uri] ?: 0L
         override suspend fun deleteFile(uri: String) { files.remove(uri) }
-        override suspend fun clearCamera() = files.clear()
+        var clearCount = 0
+        override suspend fun clearAll() {
+            clearCount++
+            files.clear()
+        }
     }
 
     private val tempFiles = FakeTempFileRepository()
@@ -305,6 +309,99 @@ class SessionViewModelTest {
         assertEquals(1, tempFiles.files.size)
     }
 
+    // --- Mulai Baru & temp-file cleanup ---
+
+    @Test
+    fun freshSession_clearsLeftoverTempFiles() = runTest(dispatcher) {
+        tempFiles.files["content://app.fileprovider/camera/old.jpg"] = 1_000L
+        SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(1, tempFiles.clearCount)
+        assertTrue(tempFiles.files.isEmpty())
+    }
+
+    @Test
+    fun restoredSession_keepsTempFiles() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        first.addImages(listOf("content://app.fileprovider/camera/IMG_9.jpg"), isTemp = true)
+        tempFiles.files["content://app.fileprovider/camera/IMG_9.jpg"] = 1_000L
+        advanceUntilIdle()
+        val clearsBefore = tempFiles.clearCount
+
+        SessionViewModel(handle, useCase, tempFiles, settingsRepo) // Process death.
+        advanceUntilIdle()
+        assertEquals(clearsBefore, tempFiles.clearCount)
+        assertEquals(1, tempFiles.files.size)
+    }
+
+    @Test
+    fun startNew_emptiesImages_keepsSettings_andClearsTempFiles() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val vm = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        vm.updateSettings { it.copy(orientation = Orientation.LANDSCAPE) }
+        vm.updateExportMode(ExportMode.SEPARATE_TO_ZIP)
+        vm.updateQuality(Quality.HIGH)
+        advanceUntilIdle()
+        tempFiles.files["content://app.fileprovider/camera/a.jpg"] = 1_000L
+
+        vm.startNew()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.images.isEmpty())
+        assertTrue(tempFiles.files.isEmpty())
+        assertEquals(Orientation.LANDSCAPE, vm.settings.value.orientation)
+        assertEquals(ExportMode.SEPARATE_TO_ZIP, vm.exportMode.value)
+        assertEquals(Quality.HIGH, vm.quality.value)
+        // The empty list is what a recreated ViewModel restores.
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        assertTrue(restored.state.value.images.isEmpty())
+        assertEquals(Orientation.LANDSCAPE, restored.settings.value.orientation)
+    }
+
+    @Test
+    fun startNew_dropsImportStillRunning() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        val events = collectEvents(vm)
+        repository.gate = CompletableDeferred()
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.startNew()
+        repository.gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.images.isEmpty())
+        assertFalse(vm.state.value.isLoading)
+        assertTrue(events.none { it is SessionEvent.ImportFinished })
+    }
+
+    @Test
+    fun startNew_discardsPendingUndoAndCameraCapture() = runTest(dispatcher) {
+        val vm = vmWithImages("content://x/1")
+        vm.removeImage(vm.state.value.images.single().id)
+        vm.prepareCamera()
+        advanceUntilIdle()
+
+        vm.startNew()
+        vm.undoRemove("id-0")
+        vm.onCameraResult(true)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.images.isEmpty())
+        assertTrue(tempFiles.files.isEmpty())
+    }
+
+    @Test
+    fun cameraFileCreatedAfterCleanup_isKept() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        vm.startNew()
+        vm.prepareCamera() // Before any cleanup has run.
+        advanceUntilIdle()
+        assertEquals(1, tempFiles.files.size)
+    }
+
     // --- Remove & undo ---
 
     private fun TestScope.vmWithImages(vararg uris: String, isTemp: Boolean = false): SessionViewModel {
@@ -377,8 +474,8 @@ class SessionViewModelTest {
     @Test
     fun removeTempFile_deletesFileOnlyWhenFinal() = runTest(dispatcher) {
         val uri = "content://app.fileprovider/camera/IMG_9.jpg"
-        tempFiles.files[uri] = 1_000L
         val vm = vmWithImages(uri, isTemp = true)
+        tempFiles.files[uri] = 1_000L // After the start-up cleanup.
         val id = vm.state.value.images.single().id
 
         vm.removeImage(id)
@@ -399,8 +496,8 @@ class SessionViewModelTest {
     @Test
     fun removeTempFile_deletedWhenNewerRemovalReplacesIt() = runTest(dispatcher) {
         val uri = "content://app.fileprovider/camera/IMG_9.jpg"
-        tempFiles.files[uri] = 1_000L
         val vm = vmWithImages(uri, isTemp = true)
+        tempFiles.files[uri] = 1_000L // After the start-up cleanup.
         vm.addImages(listOf("content://x/2"), isTemp = false)
         advanceUntilIdle()
         val (temp, other) = vm.state.value.images
@@ -414,8 +511,8 @@ class SessionViewModelTest {
     @Test
     fun removeNonTempFile_neverDeletesFile() = runTest(dispatcher) {
         val uri = "content://x/1"
-        tempFiles.files[uri] = 1_000L // Would be deleted if the temp flag were ignored.
         val vm = vmWithImages(uri)
+        tempFiles.files[uri] = 1_000L // Would be deleted if the temp flag were ignored.
         val id = vm.state.value.images.single().id
 
         vm.removeImage(id)

@@ -22,6 +22,7 @@ import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import com.kn.jpgtopdf.domain.usecase.SortImagesUseCase
 import com.kn.jpgtopdf.domain.usecase.SortOrder
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,6 +133,14 @@ class SessionViewModel(
     private var addedWhileLoading = 0
     private var isPreparingCamera = false
 
+    // Bumped by startNew; imports started before it are dropped when they finish.
+    // Main thread only.
+    private var sessionGeneration = 0
+
+    // The latest temp-file cleanup. A new camera file waits for it, so it is never deleted
+    // right after being created.
+    private var cleanupJob: Job? = null
+
     /**
      * The most recent removal that can still be undone. Only one at a time: a new removal
      * makes the previous one final. In memory only; after process death nothing is undoable.
@@ -166,6 +175,10 @@ class SessionViewModel(
         } else {
             storedLoaded.complete(Unit)
         }
+        // No session to restore (fresh start, not process death): every temp file is a leftover.
+        if (_state.value.images.isEmpty() && !savedStateHandle.contains(KEY_PENDING_CAMERA_URI)) {
+            clearTempFiles()
+        }
         viewModelScope.launch {
             pdfSettingsToSave.filterNotNull().collect { settingsRepository.savePdfSettings(it) }
         }
@@ -180,13 +193,19 @@ class SessionViewModel(
     /** Reads metadata for [uris] and appends the images to the session, in picker order. */
     fun addImages(uris: List<String>, isTemp: Boolean) {
         if (uris.isEmpty()) return
+        val generation = sessionGeneration
         activeLoads++
         _state.update { it.copy(isLoading = true) }
         viewModelScope.launch {
             try {
                 val items = loadImages(uris, isTemp)
-                updateImages { ImageListOps.add(it, items) }
-                addedWhileLoading += items.size
+                if (generation == sessionGeneration) {
+                    updateImages { ImageListOps.add(it, items) }
+                    addedWhileLoading += items.size
+                } else {
+                    // Started before Mulai Baru: the images do not belong to the new session.
+                    items.filter { it.isTempFile }.forEach { tempFiles.deleteFile(it.uri) }
+                }
             } finally {
                 activeLoads--
                 _state.update { it.copy(isLoading = activeLoads > 0) }
@@ -212,6 +231,7 @@ class SessionViewModel(
             try {
                 // A leftover from a capture whose result never arrived.
                 savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)?.let { tempFiles.deleteFile(it) }
+                cleanupJob?.join()
 
                 val uri = tempFiles.createCameraFile()
                 if (uri == null) {
@@ -233,8 +253,9 @@ class SessionViewModel(
      */
     fun onCameraResult(success: Boolean) {
         val uri = savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI) ?: return
+        val generation = sessionGeneration
         viewModelScope.launch {
-            if (success && tempFiles.fileSize(uri) > 0) {
+            if (success && tempFiles.fileSize(uri) > 0 && generation == sessionGeneration) {
                 addImages(listOf(uri), isTemp = true)
             } else {
                 tempFiles.deleteFile(uri)
@@ -320,6 +341,28 @@ class SessionViewModel(
         hasSessionQuality = true
         setQuality(quality)
         exportChoiceChanged.trySend(Unit)
+    }
+
+    /**
+     * **Mulai Baru**: empties the session (images only; settings, export mode and quality stay)
+     * and deletes every temp file (`camera/`, `preview/`, `export/`). Imports still running are
+     * dropped when they finish, and a pending undo or camera capture is discarded.
+     */
+    fun startNew() {
+        sessionGeneration++
+        addedWhileLoading = 0
+        lastRemoved = null
+        savedStateHandle.remove<String>(KEY_PENDING_CAMERA_URI)
+        updateImages { emptyList() }
+        clearTempFiles()
+    }
+
+    private fun clearTempFiles() {
+        val previous = cleanupJob
+        cleanupJob = viewModelScope.launch {
+            previous?.join()
+            tempFiles.clearAll()
+        }
     }
 
     private fun setExportMode(mode: ExportMode) {

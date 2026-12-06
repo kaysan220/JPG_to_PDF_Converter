@@ -145,4 +145,7 @@
     <string name="export_share_chooser">Bagikan melalui</string>
     <string name="export_share_no_app">Tidak ada aplikasi untuk berbagi file.</string>
     <string name="export_share_failed">File tidak bisa dibagikan. Buat PDF lagi lalu coba lagi.</string>
+    <string name="action_start_new">Mulai Baru</string>
+    <string name="start_new_title">Mulai sesi baru?</string>
+    <string name="start_new_message">Semua gambar akan dihapus dari daftar dan file yang belum disimpan akan hilang. Pengaturan PDF tetap dipakai.</string>
 </resources>

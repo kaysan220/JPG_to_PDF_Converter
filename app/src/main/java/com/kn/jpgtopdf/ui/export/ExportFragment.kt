@@ -9,6 +9,7 @@ import android.text.format.Formatter
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AlertDialog
 import androidx.core.content.FileProvider
 import androidx.core.view.children
 import androidx.core.view.isVisible
@@ -20,8 +21,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.MutableCreationExtras
+import androidx.navigation.fragment.findNavController
 import androidx.navigation.navGraphViewModels
 import com.google.android.material.color.MaterialColors
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentExportBinding
@@ -55,6 +58,8 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private var isRendering = false
 
+    private var startNewDialog: AlertDialog? = null
+
     // CreateDocument fixes the MIME type at registration, so there is one launcher per type.
     private val createPdfDocument = registerForActivityResult(
         ActivityResultContracts.CreateDocument(SaveExportUseCase.MIME_PDF)
@@ -86,6 +91,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         binding.buttonCancel.setOnClickListener { viewModel.onCancelClicked() }
         binding.buttonSave.setOnClickListener { viewModel.onSaveClicked() }
         binding.buttonShare.setOnClickListener { viewModel.onShareClicked() }
+        binding.buttonStartNew.setOnClickListener { confirmStartNew() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -154,6 +160,23 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         }
     }
 
+    /** **Mulai Baru** → confirmation → empty the session and go back to Beranda with a clean back stack. */
+    private fun confirmStartNew() {
+        if (startNewDialog?.isShowing == true) return
+        startNewDialog = MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.start_new_title)
+            .setMessage(R.string.start_new_message)
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_start_new) { _, _ ->
+                // Options are locked while creating or saving; the button is disabled then too.
+                if (!viewModel.state.value.optionsEnabled) return@setPositiveButton
+                session.startNew()
+                // Beranda is the start destination, so it is always on the back stack.
+                findNavController().popBackStack(R.id.homeFragment, false)
+            }
+            .show()
+    }
+
     private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
 
     private fun showMessage(message: String) {
@@ -184,6 +207,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             binding.toggleQuality.children.forEach { it.isEnabled = enabled }
             binding.inputLayoutName.isEnabled = enabled
             binding.buttonGenerate.isEnabled = enabled
+            binding.buttonStartNew.isEnabled = enabled
 
             renderPhase(state.phase)
 
@@ -266,6 +290,8 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        startNewDialog?.dismiss()
+        startNewDialog = null
         _binding = null
     }
 

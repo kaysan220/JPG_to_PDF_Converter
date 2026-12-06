@@ -98,9 +98,11 @@ class TempFileManager(
         Unit
     }
 
-    override suspend fun clearCamera() = withContext(dispatchers.io) {
-        cameraDir.listFiles()?.forEach(::deleteQuietly)
-        Unit
+    /** Empties `cache/camera/`, `cache/preview/` and `cache/export/` (spec 03 §9). */
+    override suspend fun clearAll() = withContext(dispatchers.io) {
+        for (dir in listOf(cameraDir, previewDir, exportDir)) {
+            dir.listFiles()?.forEach(::deleteQuietly)
+        }
     }
 
     /**

@@ -1,7 +1,7 @@
 package com.kn.jpgtopdf.domain.repository
 
 /**
- * Temporary files owned by the app (camera photos for now).
+ * Temporary files owned by the app: camera photos, the preview PDF and export results.
  *
  * Files are addressed by the same URI string stored in `ImageItem.uri`, so callers never
  * deal with file paths. URIs that do not point to an app temp file are ignored.
@@ -18,6 +18,6 @@ interface TempFileRepository {
     /** Deletes the temp file at [uri], if it is one. */
     suspend fun deleteFile(uri: String)
 
-    /** Deletes every camera photo. */
-    suspend fun clearCamera()
+    /** Deletes every temp file: camera photos, the preview PDF and export results. */
+    suspend fun clearAll()
 }
