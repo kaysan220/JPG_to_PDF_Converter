@@ -58,16 +58,24 @@ class ImageSourceLauncher(
             if (includeCamera) menu.add(Menu.NONE, MENU_CAMERA, Menu.NONE, R.string.import_source_camera)
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
-                    MENU_GALLERY -> pickFromGallery.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                    MENU_FILE -> pickFromFiles.launch(SupportedImageFormats.MIME_TYPES.toTypedArray())
+                    MENU_GALLERY -> openGallery()
+                    MENU_FILE -> openFiles()
                     MENU_CAMERA -> takePhoto()
                 }
                 true
             }
             show()
         }
+    }
+
+    /** Opens the system photo picker (Galeri). */
+    fun openGallery() {
+        pickFromGallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    /** Opens the system file picker (File). */
+    fun openFiles() {
+        pickFromFiles.launch(SupportedImageFormats.MIME_TYPES.toTypedArray())
     }
 
     /** Opens the camera screen, asking for the `CAMERA` permission first if needed. */

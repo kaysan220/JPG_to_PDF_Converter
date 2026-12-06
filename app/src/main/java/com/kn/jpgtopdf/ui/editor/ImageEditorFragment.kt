@@ -13,7 +13,9 @@ import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.domain.model.CropMath
 import com.kn.jpgtopdf.domain.model.CropRect
+import com.kn.jpgtopdf.ui.ImageSourceLauncher
 import com.kn.jpgtopdf.ui.viewer.ImageViewerFragment
+import com.kn.jpgtopdf.ui.viewer.ViewerPageAdapter
 
 /**
  * Photo editor (T8.8b), opened by tapping the preview page in Pengaturan. It is the swipe viewer
@@ -27,8 +29,13 @@ import com.kn.jpgtopdf.ui.viewer.ImageViewerFragment
  * toolbar actions are off. Which photo is being cropped and the frame are saved, so crop mode
  * survives rotation and process death.
  *
+ * "Tambah foto" (T8.8d): after the last photo there is one more page with Kamera / File / Galeri
+ * buttons (the same import flow as Kelola and Beranda: [ImageSourceLauncher]). New photos go to
+ * the end of the list and the editor moves to the first new one. On that page the toolbar is
+ * empty and the bar shows "Tambah foto".
+ *
  * Every change goes to the session, so the preview in Pengaturan and the PDF follow when the
- * user comes back. "Tambah foto" (T8.8d) is not part of this screen yet.
+ * user comes back.
  */
 class ImageEditorFragment : ImageViewerFragment(R.layout.fragment_image_editor) {
 
@@ -39,6 +46,12 @@ class ImageEditorFragment : ImageViewerFragment(R.layout.fragment_image_editor) 
     private var cropView: CropView? = null
     private var cropActions: View? = null
     private var cropBackCallback: OnBackPressedCallback? = null
+
+    // Registers activity results, so it must exist before the view is created.
+    private val imageSources = ImageSourceLauncher(this, { session }, { requireView() })
+
+    // The "Tambah foto" page is on screen.
+    private var onAddPage = false
 
     // Photo being cropped (null = not in crop mode) and its frame on the displayed photo.
     private var cropImageId: String? = null
@@ -74,11 +87,13 @@ class ImageEditorFragment : ImageViewerFragment(R.layout.fragment_image_editor) 
         navBar = view.findViewById(R.id.layout_editor_nav)
         textIndicator = view.findViewById(R.id.text_editor_indicator)
         buttonPrevious = view.findViewById<MaterialButton>(R.id.button_editor_previous).also {
-            it.setOnClickListener { goToPage(currentIndex - 1) }
+            // From the "Tambah foto" page the current photo is the last one: back to it.
+            it.setOnClickListener { goToPage(if (onAddPage) currentIndex else currentIndex - 1) }
         }
         buttonNext = view.findViewById<MaterialButton>(R.id.button_editor_next).also {
             it.setOnClickListener { goToPage(currentIndex + 1) }
         }
+        adapter.onAddSource = ::onAddSource
 
         cropView = view.findViewById(R.id.crop_view)
         cropActions = view.findViewById(R.id.layout_crop_actions)
@@ -95,10 +110,35 @@ class ImageEditorFragment : ImageViewerFragment(R.layout.fragment_image_editor) 
     override fun updateTitle() = Unit
 
     override fun onCurrentChanged(index: Int, size: Int) {
+        setOnAddPage(false)
         textIndicator?.text = getString(R.string.editor_indicator, index + 1, size)
         buttonPrevious?.isEnabled = index > 0
-        buttonNext?.isEnabled = index < size - 1
+        // The "Tambah foto" page comes after the last photo.
+        buttonNext?.isEnabled = true
         restoreCropMode()
+    }
+
+    override fun onAddPageShown() {
+        setOnAddPage(true)
+        textIndicator?.setText(R.string.editor_add_title)
+        buttonPrevious?.isEnabled = true
+        buttonNext?.isEnabled = false
+    }
+
+    private fun setOnAddPage(value: Boolean) {
+        if (onAddPage == value) return
+        onAddPage = value
+        requireActivity().invalidateMenu()
+    }
+
+    private fun onAddSource(source: ViewerPageAdapter.AddSource) {
+        // Photos picked (or taken) next are appended; show the first of them when they arrive.
+        focusNewPhotos = true
+        when (source) {
+            ViewerPageAdapter.AddSource.CAMERA -> imageSources.takePhoto()
+            ViewerPageAdapter.AddSource.FILE -> imageSources.openFiles()
+            ViewerPageAdapter.AddSource.GALLERY -> imageSources.openGallery()
+        }
     }
 
     /** Re-enters crop mode after rotation/process death, once the photo that was cropped is shown. */
@@ -111,7 +151,7 @@ class ImageEditorFragment : ImageViewerFragment(R.layout.fragment_image_editor) 
     }
 
     override fun onPrepareToolbarMenu(menu: Menu) {
-        val visible = cropImageId == null
+        val visible = cropImageId == null && !onAddPage
         for (i in 0 until menu.size()) menu.getItem(i).isVisible = visible
     }
 
@@ -197,6 +237,8 @@ class ImageEditorFragment : ImageViewerFragment(R.layout.fragment_image_editor) 
         // The frame was saved by onSaveInstanceState already. The adapter and paging flag outlive
         // the view, so a new view must not start with the photo shown whole and swiping off.
         cropImageId = null
+        adapter.onAddSource = null
+        onAddPage = false // a new view starts on a photo
         setUncropped(null)
         setPagingEnabled(true)
         super.onDestroyView()

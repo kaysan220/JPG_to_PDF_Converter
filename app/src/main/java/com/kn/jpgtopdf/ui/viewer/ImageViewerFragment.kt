@@ -53,7 +53,8 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
 
     protected val session: SessionViewModel by navGraphViewModels(R.id.nav_graph) { ViewModelFactory }
 
-    private val adapter = ViewerPageAdapter()
+    /** Shared with subclasses that show an extra last page (the editor's "Tambah foto"). */
+    protected val adapter = ViewerPageAdapter()
     private val snapHelper = PagerSnapHelper()
 
     /** Images as last shown, to find the next photo after a removal. */
@@ -93,6 +94,12 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
     }
 
     private var pagingEnabled = true
+
+    /**
+     * When true, the next time the list grows the screen moves to the first new photo (set by
+     * the editor when photos are being added). Reset once used.
+     */
+    protected var focusNewPhotos = false
 
     // setupActionBarWithNavController resets the title on every destination change, which can
     // run after this view is already STARTED. Registered later, so it runs later and wins.
@@ -164,6 +171,10 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
         val kept = currentId?.let { id -> images.indexOfFirst { it.id == id } }?.takeIf { it >= 0 }
         val target = when {
             focus != null -> focus.also { pendingFocusId = null }
+            focusNewPhotos && previous.isNotEmpty() && images.size > previous.size -> {
+                focusNewPhotos = false
+                previous.size
+            }
             kept != null -> kept
             else -> {
                 val removedAt = previous.indexOfFirst { it.id == currentId }
@@ -187,7 +198,12 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
         val layoutManager = recyclerPages?.layoutManager ?: return
         val snapView = snapHelper.findSnapView(layoutManager) ?: return
         val position = layoutManager.getPosition(snapView)
-        if (position != RecyclerView.NO_POSITION) setCurrent(position)
+        if (position == RecyclerView.NO_POSITION) return
+        if (adapter.hasAddPage && position == shownImages.size) {
+            onAddPageShown()
+        } else {
+            setCurrent(position)
+        }
     }
 
     private fun setCurrent(index: Int) {
@@ -198,9 +214,16 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
         onCurrentChanged(index, shownImages.size)
     }
 
-    /** Scrolls to page [index] (ignored if out of range); the current photo follows when it settles. */
+    /** The extra last page (after the photos) came on screen; the current photo is still the last one. */
+    protected open fun onAddPageShown() = Unit
+
+    /**
+     * Scrolls to page [index] (ignored if out of range; the extra last page counts when there is
+     * one); the current photo follows when it settles.
+     */
     protected fun goToPage(index: Int) {
-        if (index !in shownImages.indices) return
+        val pageCount = shownImages.size + if (adapter.hasAddPage) 1 else 0
+        if (index !in 0 until pageCount) return
         recyclerPages?.smoothScrollToPosition(index)
     }
 

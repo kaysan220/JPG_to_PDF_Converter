@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.8d (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.6 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -65,7 +65,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.8a | Editor foto: inti crop (model, CropMath, decoder, PDF/pratinjau, codec, ViewModel) | ✅ |
 | T8.8b | Editor foto: layar editor (putar kanan/kiri, hapus, geser, buka dari pratinjau) | ✅ |
 | T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ✅ |
-| T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ⬜ |
+| T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ✅ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ⬜ |
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ⬜ |
 | T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ⬜ |
@@ -80,6 +80,18 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.8d — Editor foto: halaman "Tambah foto" — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 389 test, 0 gagal (+1: `SessionViewModelTest.addImages_afterEdits_appendsAtEnd_andKeepsEarlierEdits`).
+- Yang dikerjakan:
+  - **`ViewerPageAdapter`**: halaman terakhir "Tambah foto" (`item_viewer_add.xml`, tombol Kamera/File/Galeri) aktif bila `onAddSource` diisi (hanya editor; penampil T8.4 tidak berubah). Posisi halaman = jumlah foto.
+  - **`ImageViewerFragment`**: `adapter` protected, hook `onAddPageShown()`, `goToPage` mengenal halaman ekstra, `focusNewPhotos` (pindah ke foto baru pertama saat daftar bertambah).
+  - **`ImageEditorFragment`**: memakai `ImageSourceLauncher` (alur impor yang ada; kamera = CameraX T8.5); di halaman tambah toolbar kosong, bar "Tambah foto", ‹ kembali ke foto terakhir, › nonaktif; › dari foto terakhir menuju halaman tambah. `ImageSourceLauncher` mendapat `openGallery()`/`openFiles()` publik.
+  - **Perbaikan kedipan**: `ViewerPageAdapter.ViewHolder` memakai gambar lama sebagai placeholder Coil bila memuat ulang foto yang sama (Terapkan/Batal crop), sehingga foto utuh tidak berkedip lagi.
+- Dokumen: tidak ada perubahan spesifikasi (sesuai `M8-revisi` T8.8d). Sisa dokumen T8.8 (`00-overview` §1/§3, `03` §3, D28) belum diperbarui.
+- Uji manual (emulator API 37): 2 foto kamera → Pengaturan → editor → geser ke halaman tambah ✅ (toolbar kosong, bar "Tambah foto"); Kamera → 1 foto → Selesai ✅ kembali ke editor di "3 dari 3" (foto baru); Galeri ✅ dan File ✅ membuka picker sistem dan kembali ke halaman tambah saat dibatalkan (galeri/dokumen emulator kosong, jadi impor lewat picker belum diuji; jalurnya sama dengan Kelola). `logcat -b crash` kosong.
+- Belum diuji: kedipan crop secara visual (perbaikan hanya lewat kode), impor nyata via Galeri/File, process death di halaman tambah (kembali ke foto terakhir, bukan halaman tambah).
+- File diubah: baru `res/layout/item_viewer_add.xml`; ubah `ui/viewer/ViewerPageAdapter.kt`, `ui/viewer/ImageViewerFragment.kt`, `ui/editor/ImageEditorFragment.kt`, `ui/ImageSourceLauncher.kt`, `res/values/strings.xml`, `SessionViewModelTest.kt`, `docs/PROGRESS.md`.
 
 ### T8.8c — Editor foto: mode crop — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL; 388 test, 0 gagal (tidak ada test baru: sesuai rencana T8.8c, pengujian manual; logika crop murni sudah dicakup `CropMathTest` dari T8.8a).

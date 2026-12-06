@@ -158,6 +158,30 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun addImages_afterEdits_appendsAtEnd_andKeepsEarlierEdits() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        val first = vm.state.value.images[0].id
+        vm.rotateLeft(first)
+        val rotated = vm.state.value.images[0]
+
+        // Photos added from the editor's last page (gallery/file, then camera).
+        vm.addImages(listOf("content://x/3"), isTemp = false)
+        vm.addImages(listOf("content://x/4"), isTemp = true)
+        advanceUntilIdle()
+
+        val images = vm.state.value.images
+        assertEquals(
+            listOf("content://x/1", "content://x/2", "content://x/3", "content://x/4"),
+            images.map { it.uri }
+        )
+        assertEquals(rotated, images[0])
+        assertEquals(4, images.map { it.id }.toSet().size)
+        assertTrue(images.last().isTempFile)
+    }
+
+    @Test
     fun addImages_emptyList_doesNothing() = runTest(dispatcher) {
         val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
         vm.addImages(emptyList(), isTemp = false)
