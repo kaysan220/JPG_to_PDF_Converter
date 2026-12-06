@@ -141,6 +141,8 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
         if (message != null) binding.textPreviewPlaceholder.text = message
 
         binding.layoutPreviewNav.isInvisible = state.pageCount == 0
+        // Only when there is a page to click: not for the empty or error state.
+        binding.textPreviewHint.isVisible = state.pageCount > 0 && state.error == null
         binding.textPageIndicator.text =
             getString(R.string.preview_page_indicator, state.pageIndex + 1, state.pageCount)
         binding.buttonPreviousPage.isEnabled = state.canGoPrevious

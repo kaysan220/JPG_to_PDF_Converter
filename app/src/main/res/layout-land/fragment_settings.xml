@@ -113,6 +113,17 @@
 
         </LinearLayout>
 
+        <!-- Hint under the page navigation; shown by SettingsFragment only when a page can be clicked. -->
+        <TextView
+            android:id="@+id/text_preview_hint"
+            style="@style/Widget.JpgToPdf.SupportingText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/spacing_medium"
+            android:gravity="center"
+            android:text="@string/settings_preview_hint"
+            android:visibility="gone" />
+
     </LinearLayout>
 
     <!-- Right column: options + Next button. -->

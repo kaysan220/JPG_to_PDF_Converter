@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.7 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.9 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -67,7 +67,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.8c | Editor foto: mode crop (`CropView`, Terapkan/Batal/Reset) | ✅ |
 | T8.8d | Editor foto: halaman "Tambah foto" (Kamera/File/Galeri) | ✅ |
 | T8.6 | Kelola: hapus ikon putar di daftar | ✅ |
-| T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ⬜ |
+| T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ✅ |
 | T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ⬜ |
 | T8.10 | Ekspor: label "Mode" → "Ekspor" | ⬜ |
 | T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ⬜ |
@@ -80,6 +80,17 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.7 — Pengaturan: teks "Klik foto untuk pratinjau dan edit lanjutan" — ✅ 2026-12-06
+- Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL (tidak ada test baru: sesuai rencana T8.7, uji manual).
+- Yang dikerjakan:
+  - `strings.xml`: `settings_preview_hint`.
+  - `layout/fragment_settings.xml` (potret) dan `layout-land/fragment_settings.xml` (lanskap): `TextView` `text_preview_hint` dengan `Widget.JpgToPdf.SupportingText`, di bawah navigasi halaman, mulai `gone`.
+  - `SettingsFragment`: hint tampil hanya bila `pageCount > 0 && error == null`, jadi tidak tampil pada pratinjau kosong/error.
+- Catatan: saat hint muncul, area pratinjau/opsi di potret menyusut sedikit (tinggi satu baris teks). Tombol Berikutnya tetap di bawah.
+- Dokumen: `04-ui` §3 Pengaturan.
+- Belum diuji manual: potret, lanskap, mode gelap, keyboard terbuka, dan pratinjau kosong/error (tidak menampilkan teks).
+- File diubah: `res/values/strings.xml`, `res/layout/fragment_settings.xml`, `res/layout-land/fragment_settings.xml`, `ui/settings/SettingsFragment.kt`, `docs/spec/04-ui.md`, `docs/PROGRESS.md`.
 
 ### T8.6 — Kelola: hapus ikon putar di daftar — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ dan `testDebugUnitTest` ✅ BUILD SUCCESSFUL (tidak ada test baru: sesuai rencana T8.6, uji manual; `SessionViewModelTest` rotasi tetap lulus tanpa perubahan).
