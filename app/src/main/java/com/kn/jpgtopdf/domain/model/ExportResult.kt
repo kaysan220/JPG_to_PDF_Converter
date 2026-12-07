@@ -1,7 +1,12 @@
 package com.kn.jpgtopdf.domain.model
 
 /** [INVALID_SETTINGS]: the PDF settings do not pass `SettingsValidator`; nothing was created. */
-enum class ExportError { NO_VALID_IMAGES, IMAGE_UNREADABLE, OUT_OF_MEMORY, WRITE_FAILED, INVALID_SETTINGS, UNKNOWN }
+enum class ExportError {
+    NO_VALID_IMAGES, IMAGE_UNREADABLE, OUT_OF_MEMORY, WRITE_FAILED, INVALID_SETTINGS, UNKNOWN,
+
+    /** API 26–28: the user refused WRITE_EXTERNAL_STORAGE, so nothing was created (D30). */
+    STORAGE_PERMISSION_DENIED
+}
 
 sealed interface ExportResult {
     /**

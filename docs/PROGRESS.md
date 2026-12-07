@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.11 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.13 (lalu lanjut urutan M8 di bawah), lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -70,8 +70,8 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.7 | Pengaturan: teks "Klik foto untuk pratinjau…" | ✅ |
 | T8.9 | Pengaturan: hapus Orientasi & Gambar per halaman | ✅ |
 | T8.10 | Ekspor: label "Mode" → "Ekspor" | ✅ |
-| T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ⬜ |
-| T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ⬜ |
+| T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ✅ |
+| T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ✅ |
 | T8.13 | Ekspor: tombol "Buka lokasi file" | ⬜ |
 | T8.14 | Ekspor: hapus tombol "Mulai Baru" | ⬜ |
 | T7.1 | Uji fungsional lengkap | ⬜ |
@@ -80,6 +80,33 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.12 — Ekspor: dialog "Hapus file sebelumnya?" — ✅ 2026-12-07
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 399 test, 0 gagal (12 test baru di `ExportViewModelTest`).
+- Manual di emulator `Medium_Phone_API_37.0`, 3 gambar: ekspor pertama tanpa dialog ✅; Seimbang → Tinggi: dialog muncul ✅; rotasi dan process death saat dialog terbuka ✅; Back = batal, tidak ada file baru ✅; **Ya** menghapus file lama dari Documents ✅; **Tidak** menyisakan dua file ✅; mode folder + Ya: folder lama hilang ✅; file lama sudah dihapus manual + Ya: PDF tetap dibuat + pesan ✅; keluar dari Ekspor lalu kembali: dialog tetap muncul ✅.
+- **Belum diuji di perangkat:** mode ZIP, dan API 26–28.
+- Keputusan dan perubahan di luar daftar "File":
+  - `ui/SessionViewModel.kt`: `lastSavedExport` (di `SavedStateHandle` sesi). "Proyek yang sama" lebih panjang umurnya daripada `ExportViewModel`, yang hilang saat layar Ekspor ditinggalkan. Dilupakan di `startNew()`.
+  - `data/storage/DocumentSaver.kt`: `delete` dan `deleteFolderIfEmpty` (akses penyimpanan publik ada di sini).
+  - `domain/usecase/SaveExportUseCase.kt`: `deleteSaved`; `domain/model/SavedExport.kt` baru.
+  - Sesuai urutan task, **Ya** menghapus dulu baru membuat: jika pembuatan lalu gagal atau dibatalkan, file lama sudah hilang.
+  - Draft tidak menyimpan hasil ekspor terakhir: proyek yang dibuka lagi dari draft tidak memunculkan dialog.
+- File diubah: `ui/export/ExportViewModel.kt`, `ui/export/ExportFragment.kt`, `domain/repository/ExportRepository.kt`, `data/repository/ExportRepositoryImpl.kt`, `res/values/strings.xml`, file di atas, tes: `ExportFakes.kt`, `ExportViewModelTest.kt`. Dokumen: `docs/spec/04-ui.md` §3 Ekspor, `docs/PROGRESS.md`.
+
+### T8.11 — Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" — ✅ 2026-12-07
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 387 test, 0 gagal (baru: `SaveExportUseCaseTest` 7, `ExportViewModelTest` 36, `PublicPathFormatterTest` 7).
+- Manual di emulator `Medium_Phone_API_37.0` (API 37), mode Satu PDF, 3 gambar: Buat PDF → Snackbar "Tersimpan di Documents/JPG to PDF/JPG to PDF-20261207-024144.pdf" ✅; tombol bawah "Buat baru" ✅; file ada di `/sdcard/Documents/JPG to PDF/` (144 kB, header `%PDF-1.4`) dan tampil di aplikasi Files ✅; putar layar ke lanskap lalu kembali: hasil & "Buat baru" tetap ✅; Buat baru → Beranda, `cache/export/` kosong, file di Documents tetap ✅.
+- **Belum diuji:** mode folder & ZIP di emulator (uji unit saja), nama bentrok di perangkat (uji unit `PublicPathFormatterTest`; jalur MediaStore tidak diuji instrumentasi), penyimpanan penuh, dan **API 26–28** (tidak ada AVD API 26–28 di mesin ini: izin `WRITE_EXTERNAL_STORAGE`, penolakan izin, dan penulisan `File`).
+- Keputusan dan perubahan di luar daftar "File" (perlu dicatat):
+  - `ui/SessionViewModel.kt`: `startNewAndClearDraft()` baru. "Buat baru" harus menghapus draft tersimpan apa pun asalnya; `discardProject()` hanya melakukannya untuk sesi dari draft.
+  - `ui/settings/SettingsFragment.kt`: satu cabang `when` ditambah `STORAGE_PERMISSION_DENIED` (enum baru wajib ditangani; tidak pernah dipakai di Pratinjau).
+  - `domain/model/ExportResult.kt`: `ExportError.STORAGE_PERMISSION_DENIED` baru.
+  - Tambahan file baru: `domain/model/PublishResult.kt`, `domain/model/PublicPathFormatter.kt` (aturan path & nama bentrok, pure Kotlin), `ExportFakes.kt` & tes.
+  - Alur: setelah **Buat PDF** berhasil file dibuat di cache lalu fase `Saving`, lalu `Saved` (cache tetap untuk Bagikan). Gagal menulis → fase `Failed(WRITE_FAILED)`, file parsial di Documents dihapus. Batal selama menyimpan → `Cancelled` + cache dibersihkan.
+  - Nama bentrok: pengecekan awal (`hasFile` / `hasEntries`) lalu `(2)`, `(3)`; nama final tetap dari yang dipilih, tidak dibaca ulang dari MediaStore.
+  - `AndroidManifest.xml`: `WRITE_EXTERNAL_STORAGE` dengan `maxSdkVersion="28"`.
+  - `DocumentFile` tidak lagi dipakai (lihat Usulan).
+- File diubah: `data/storage/DocumentSaver.kt`, `domain/repository/ExportRepository.kt`, `data/repository/ExportRepositoryImpl.kt`, `domain/usecase/SaveExportUseCase.kt`, `ui/export/ExportViewModel.kt`, `ui/export/ExportFragment.kt`, `res/layout/fragment_export.xml`, `res/values/strings.xml`, `AndroidManifest.xml`, `ui/SessionViewModel.kt`, `ui/settings/SettingsFragment.kt`, `domain/model/ExportResult.kt`, `domain/model/PublishResult.kt` (baru), `domain/model/PublicPathFormatter.kt` (baru), tes: `ExportFakes.kt`, `SaveExportUseCaseTest.kt`, `ExportViewModelTest.kt`, `PublicPathFormatterTest.kt` (baru). Dokumen: `docs/spec/03-android-integration.md` §6–§7, `docs/spec/04-ui.md` §3 Ekspor, `docs/spec/00-overview.md` (F20, DocumentFile), `docs/PROGRESS.md`.
 
 ### T8.10 — Ekspor: label "Mode" → "Ekspor" — ✅ 2026-12-06
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL (task test sudah up-to-date dari build sebelumnya; tidak ada test baru, sesuai rencana).
@@ -920,6 +947,8 @@ Tambahkan entri baru di paling atas.
 -->
 
 ## Usulan (belum disetujui)
+
+- ⬜ **Hapus dependency `androidx.documentfile` (dari T8.11)** — tidak dipakai lagi sejak D30 (`DocumentSaver` memakai MediaStore/File). Menyentuh `gradle/libs.versions.toml` dan `app/build.gradle.kts`, jadi perlu persetujuan. Pengguna perlu memutuskan.
 - ✅ **Diperbaiki 2026-12-06 (opsi pembersihan hanya saat proses baru, lihat log "Fix: cache dibersihkan hanya saat proses baru").** **Instance MainActivity ganda membersihkan cache (dari T8.5):** intent eksplisit tanpa kategori launcher (mis. `am start -n`, shortcut pihak ketiga) bisa membuat MainActivity kedua; ViewModel sesi barunya menganggap "aplikasi dibuka tanpa sesi" dan memanggil `clearAll()`, menghapus foto kamera milik instance lain. Usul: `android:launchMode="singleTask"` pada MainActivity, atau membersihkan cache hanya saat proses baru dimulai (di `Application`), bukan per ViewModel.
 - ✅ **Dialog Mulai Baru tahan rotasi (dari T5.6)** — diputuskan pengguna 2026-12-06: dimasukkan ke **T6.2**; dikerjakan 2026-12-06 di T6.2 (juga pulih setelah process death). Dialog konfirmasi Mulai Baru di `ExportFragment` (`AlertDialog` biasa) hilang saat rotasi/recreate dan harus tetap terbuka setelahnya (mis. simpan flag di `onSaveInstanceState` lalu buka lagi, seperti viewer, atau `DialogFragment`). Dialog lihat gambar di `ManageFragment` **sudah** tahan rotasi (`viewerImageId` disimpan di `onSaveInstanceState` dan dibuka lagi), jadi tidak perlu diubah.
 - ✅ **Unit test untuk T4.4** — disetujui & dikerjakan 2026-12-05 di T4.4. Usulan asli: `SettingsRepositoryImpl.sanitize` (margin di luar batas, settings tidak valid → default) dan `SessionViewModel` dengan `FakeSettingsRepository`: sesi baru memakai nilai tersimpan, nilai yang sudah diubah pengguna tidak ditimpa hasil muat, perubahan valid disimpan, nilai tidak valid tidak disimpan, nilai terakhir menang saat berubah cepat, `exportMode`/`quality` dipulihkan dari `SavedStateHandle`. Belum dikerjakan karena tidak diminta task.

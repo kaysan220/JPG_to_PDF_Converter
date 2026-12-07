@@ -1,13 +1,13 @@
 package com.kn.jpgtopdf.data.repository
 
-import android.net.Uri
-import androidx.core.net.toUri
 import com.kn.jpgtopdf.core.DispatcherProvider
 import com.kn.jpgtopdf.data.storage.DocumentSaver
 import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.data.storage.ZipWriter
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportResult
+import com.kn.jpgtopdf.domain.model.PublicPathFormatter
+import com.kn.jpgtopdf.domain.model.PublishResult
 import com.kn.jpgtopdf.domain.repository.ExportRepository
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -47,46 +47,93 @@ class ExportRepositoryImpl(
             }
         }
 
-    override suspend fun copyToDocument(fileName: String, targetUri: String): Boolean =
+    override suspend fun publish(fileNames: List<String>, folderName: String?): PublishResult =
         withContext(dispatchers.io) {
-            copyInto(fileName) { targetUri.toUri() }
+            val sources = fileNames.map { name ->
+                tempFileManager.exportFile(name)?.takeIf { it.isFile } ?: return@withContext failure()
+            }
+            if (sources.isEmpty() || (folderName == null && sources.size != 1)) return@withContext failure()
+
+            val written = mutableListOf<DocumentSaver.Target>()
+            var completed = false
+            try {
+                val result = if (folderName == null) {
+                    publishToExportFolder(sources.single(), written)
+                } else {
+                    publishToNewFolder(folderName, sources, written)
+                }
+                completed = result is PublishResult.Success
+                result
+            } catch (_: IOException) {
+                failure()
+            } catch (_: SecurityException) {
+                // Permission for the storage was revoked.
+                failure()
+            } catch (_: IllegalArgumentException) {
+                failure()
+            } finally {
+                // Also runs on cancellation: nothing half-written stays in Documents.
+                if (!completed) written.forEach(documentSaver::discard)
+            }
         }
 
-    override suspend fun copyToFolder(fileName: String, treeUri: String, mimeType: String): Boolean =
+    override suspend fun deleteSaved(subfolder: String?, fileNames: List<String>): Boolean =
         withContext(dispatchers.io) {
-            // Check the source first, so a missing cache file does not leave an empty document.
-            if (tempFileManager.exportFile(fileName)?.isFile != true) return@withContext false
-            copyInto(fileName) { documentSaver.createInTree(treeUri.toUri(), mimeType, fileName) }
+            val dir = if (subfolder == null) {
+                PublicPathFormatter.RELATIVE_ROOT
+            } else {
+                "${PublicPathFormatter.RELATIVE_ROOT}$subfolder/"
+            }
+            // Every file is tried, even after one of them failed.
+            val failed = fileNames.count { !documentSaver.delete(dir, it) }
+            if (subfolder != null) documentSaver.deleteFolderIfEmpty(dir)
+            failed == 0
         }
 
-    /**
-     * Copies `cache/export/<fileName>` into the document returned by [openTarget] (null = cannot be
-     * created). Any failure, or cancellation, deletes that document so no empty or truncated file
-     * is left behind.
-     */
-    private suspend fun copyInto(fileName: String, openTarget: () -> Uri?): Boolean {
-        var target: Uri? = null
-        var completed = false
-        try {
-            target = openTarget() ?: return false
-            val source = tempFileManager.exportFile(fileName)?.takeIf { it.isFile } ?: return false
-            val context = currentCoroutineContext()
-            documentSaver.copy(source, target) { context.ensureActive() }
-            completed = true
-            return true
-        } catch (_: IOException) {
-            return false
-        } catch (_: SecurityException) {
-            // Permission for the document or folder was revoked.
-            return false
-        } catch (_: IllegalArgumentException) {
-            // Not a URI this resolver understands.
-            return false
-        } finally {
-            // Also runs on cancellation.
-            if (!completed) target?.let(documentSaver::deleteQuietly)
-        }
+    /** One file, directly in `Documents/JPG to PDF`, under a name no file there already has. */
+    private suspend fun publishToExportFolder(
+        source: File,
+        written: MutableList<DocumentSaver.Target>
+    ): PublishResult {
+        val name = PublicPathFormatter.uniqueName(source.name) { documentSaver.hasFile(PublicPathFormatter.RELATIVE_ROOT, it) }
+            ?: return failure()
+        if (!writeOne(source, PublicPathFormatter.RELATIVE_ROOT, name, written)) return failure()
+        return PublishResult.Success(subfolder = null, fileNames = listOf(name))
     }
+
+    /** A new folder with a free name, holding every file under its own name. */
+    private suspend fun publishToNewFolder(
+        folderName: String,
+        sources: List<File>,
+        written: MutableList<DocumentSaver.Target>
+    ): PublishResult {
+        val folder = PublicPathFormatter.uniqueName(folderName) {
+            documentSaver.hasEntries("${PublicPathFormatter.RELATIVE_ROOT}$it/")
+        } ?: return failure()
+        val dir = "${PublicPathFormatter.RELATIVE_ROOT}$folder/"
+        sources.forEach { source ->
+            if (!writeOne(source, dir, source.name, written)) return failure()
+        }
+        return PublishResult.Success(subfolder = folder, fileNames = sources.map { it.name })
+    }
+
+    /** Creates [name] in [relativeDir] and copies [source] into it. False if the system refused. */
+    private suspend fun writeOne(
+        source: File,
+        relativeDir: String,
+        name: String,
+        written: MutableList<DocumentSaver.Target>
+    ): Boolean {
+        val mimeType = if (name.endsWith(".zip", ignoreCase = true)) MIME_ZIP else MIME_PDF
+        val target = documentSaver.create(relativeDir, name, mimeType) ?: return false
+        written += target
+        val context = currentCoroutineContext()
+        documentSaver.copy(source, target.uri) { context.ensureActive() }
+        documentSaver.finish(target)
+        return true
+    }
+
+    private fun failure() = PublishResult.Failure(ExportError.WRITE_FAILED)
 
     private fun cannotCreate() = ExportResult.Failure(ExportError.WRITE_FAILED, "Cannot create output file")
 
@@ -96,5 +143,10 @@ class ExportRepositoryImpl(
         } catch (_: SecurityException) {
             // Nothing else to do; the cache can be cleared by the system.
         }
+    }
+
+    private companion object {
+        const val MIME_PDF = "application/pdf"
+        const val MIME_ZIP = "application/zip"
     }
 }

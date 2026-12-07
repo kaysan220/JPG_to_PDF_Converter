@@ -7,13 +7,17 @@ import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.ExportOptions
 import com.kn.jpgtopdf.domain.model.ExportResult
+import com.kn.jpgtopdf.domain.model.PublicPathFormatter
+import com.kn.jpgtopdf.domain.model.PublishResult
 import com.kn.jpgtopdf.domain.model.Quality
+import com.kn.jpgtopdf.domain.model.SavedExport
 import com.kn.jpgtopdf.domain.model.SettingsValidator
 import com.kn.jpgtopdf.domain.usecase.GenerateFileNameUseCase
 import com.kn.jpgtopdf.domain.usecase.GeneratePdfUseCase
 import com.kn.jpgtopdf.domain.usecase.SaveExportUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,36 +28,38 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import kotlin.coroutines.cancellation.CancellationException
 
-/** Where the export screen is in the create-PDF flow. */
+/** Where the export screen is in the create-and-save flow. */
 sealed interface ExportPhase {
     /** Nothing created yet (or the previous result was discarded). */
     data object Idle : ExportPhase
 
-    /** [total] is 0 until the page count is known. */
+    /** Creating the files in `cache/export/`. [total] is 0 until the page count is known. */
     data class Generating(val page: Int, val total: Int) : ExportPhase
 
-    /** The files are in `cache/export/`. [filePaths] are their absolute paths. */
-    data class Done(
+    /** The files are being copied to `Documents/JPG to PDF`. */
+    data object Saving : ExportPhase
+
+    /**
+     * Saved to `Documents/JPG to PDF`. The files stay in `cache/export/` for sharing.
+     * [location] is the path shown to the user, e.g. `Documents/JPG to PDF/Laporan.pdf`.
+     */
+    data class Saved(
         val pageCount: Int,
         val fileCount: Int,
         val totalBytes: Long,
-        val filePaths: List<String>
+        val filePaths: List<String>,
+        val location: String
     ) : ExportPhase
 
     data class Failed(val error: ExportError, val detail: String?) : ExportPhase
 
-    /** The user cancelled; nothing was left in the cache. */
+    /** The user cancelled; nothing was left in the cache or in Documents. */
     data object Cancelled : ExportPhase
 }
-
-/**
- * Progress of a save. [total] is the number of files being written: 1 for one document, the PDF
- * count when saving into a folder. [finished] files are done.
- */
-data class SaveProgress(val finished: Int, val total: Int)
 
 data class ExportUiState(
     val mode: ExportMode,
@@ -61,47 +67,43 @@ data class ExportUiState(
     /** Text of the file name field (without extension). */
     val name: String,
     val phase: ExportPhase,
-    /** Non-null while the result is being copied to the chosen document or folder. */
-    val saveProgress: SaveProgress? = null,
-    /** **Simpan** is shown: the result can be saved (one document, or a folder in folder mode). */
-    val canSave: Boolean = false,
-    /** **Bagikan** is shown: there is a result in `cache/export/` to share. */
-    val canShare: Boolean = false
+    /** The **Hapus file sebelumnya?** dialog is open. */
+    val confirmDeletePrevious: Boolean = false
 ) {
-    val isGenerating: Boolean get() = phase is ExportPhase.Generating
+    /** Creating or saving: options are locked and **Batal** is shown. */
+    val isBusy: Boolean get() = phase is ExportPhase.Generating || phase is ExportPhase.Saving
 
-    val isSaving: Boolean get() = saveProgress != null
+    val isSaved: Boolean get() = phase is ExportPhase.Saved
 
     /** Mode, quality and name can change unless files are being created or saved. */
-    val optionsEnabled: Boolean get() = !isGenerating && !isSaving
+    val optionsEnabled: Boolean get() = !isBusy
+
+    /** **Bagikan** is shown: there is a saved result to share. */
+    val canShare: Boolean get() = phase is ExportPhase.Saved && phase.filePaths.isNotEmpty()
 }
 
 /** One-time messages for the screen. */
 sealed interface ExportEvent {
-    /** Open the system "create document" picker for [fileName] of type [mimeType]. */
-    data class CreateDocument(val fileName: String, val mimeType: String) : ExportEvent
-
-    /** Open the system folder picker (SEPARATE_TO_FOLDER). */
-    data object OpenFolder : ExportEvent
-
-    data object Saved : ExportEvent
-
-    data object SaveFailed : ExportEvent
-
-    /** Saving into a folder finished; at least one file was written ([saved] > 0). */
-    data class FolderSaved(val saved: Int, val failed: Int) : ExportEvent
+    /**
+     * The files were saved; [location] is the path to show. [previousNotDeleted]: the user asked
+     * to delete the previous result but that failed.
+     */
+    data class SavedTo(val location: String, val previousNotDeleted: Boolean = false) : ExportEvent
 
     /**
      * Open the share sheet for [filePaths] (absolute paths in `cache/export/`, in result order),
-     * all of type [mimeType]. One path → a single file, several → multiple files.
+     * all of type [mimeType].
      */
     data class Share(val filePaths: List<String>, val mimeType: String) : ExportEvent
+
+    /** **Buat baru** cleared the project: go back to Beranda. */
+    data object NewProject : ExportEvent
 }
 
 /**
- * Export screen: options, creating the files, progress and cancel. The work runs in
- * [viewModelScope], so it survives rotation; leaving the screen cancels it and the use case
- * deletes the partial files.
+ * Export screen: options, creating the files, saving them to `Documents/JPG to PDF` (D30), and
+ * **Buat baru**. The work runs in [viewModelScope], so it survives rotation; leaving the screen
+ * cancels it and the use cases delete partial files.
  *
  * Mode and quality live in the [session] (and are saved from there). The file name is kept here,
  * in [SavedStateHandle]: it starts as the automatic name, and if the user leaves it unchanged the
@@ -122,18 +124,22 @@ class ExportViewModel(
 
     private val name = MutableStateFlow(savedStateHandle.get<String>(KEY_NAME) ?: autoName)
     private val phase = MutableStateFlow<ExportPhase>(ExportPhase.Idle)
-    private val saving = MutableStateFlow<SaveProgress?>(null)
     private var job: Job? = null
+
+    // Saved, so the dialog comes back after process death.
+    private val confirmDelete = MutableStateFlow(
+        savedStateHandle.get<Boolean>(KEY_CONFIRM_DELETE) == true && session.lastSavedExport != null
+    )
 
     private val _events = Channel<ExportEvent>(Channel.BUFFERED)
     val events: Flow<ExportEvent> = _events.receiveAsFlow()
 
     val state: StateFlow<ExportUiState> = combine(
-        session.exportMode, session.quality, name, phase, saving, ::buildState
+        session.exportMode, session.quality, name, phase, confirmDelete, ::buildState
     ).stateIn(
         viewModelScope,
         SharingStarted.Eagerly,
-        buildState(session.exportMode.value, session.quality.value, name.value, phase.value, saving.value)
+        buildState(session.exportMode.value, session.quality.value, name.value, phase.value, confirmDelete.value)
     )
 
     private fun buildState(
@@ -141,18 +147,13 @@ class ExportViewModel(
         quality: Quality,
         name: String,
         phase: ExportPhase,
-        saveProgress: SaveProgress?
+        confirmDelete: Boolean
     ) = ExportUiState(
         mode = mode,
         quality = quality,
         name = name,
         phase = phase,
-        saveProgress = saveProgress,
-        canSave = phase is ExportPhase.Done && (
-            saveExport.documentFor(mode, phase.filePaths) != null ||
-                saveExport.folderFilesFor(mode, phase.filePaths) != null
-            ),
-        canShare = phase is ExportPhase.Done && phase.filePaths.isNotEmpty()
+        confirmDeletePrevious = confirmDelete
     )
 
     fun onModeSelected(mode: ExportMode) {
@@ -174,14 +175,49 @@ class ExportViewModel(
         savedStateHandle[KEY_NAME] = text
     }
 
-    /** **Buat PDF**: creates the files for the current session. Ignored while already running. */
+    /**
+     * **Buat PDF**: creates the files for the current session, then saves them to
+     * `Documents/JPG to PDF`. Ignored while busy or after a save (then the button is **Buat baru**).
+     *
+     * If this project was already saved with another quality, nothing starts yet: the user is
+     * first asked whether to delete that result ([onDeletePreviousAnswered]).
+     */
     fun onGenerateClicked() {
-        if (state.value.isGenerating || state.value.isSaving) return
-        val settings = session.settings.value
-        if (SettingsValidator.validate(settings).isNotEmpty()) {
+        if (state.value.isBusy || state.value.isSaved || confirmDelete.value) return
+        if (SettingsValidator.validate(session.settings.value).isNotEmpty()) {
             phase.value = ExportPhase.Failed(ExportError.INVALID_SETTINGS, null)
             return
         }
+        val previous = session.lastSavedExport
+        // Without a valid image the export fails anyway, so there is nothing to ask.
+        if (previous != null && previous.quality != session.quality.value &&
+            session.state.value.images.any { it.isValid }
+        ) {
+            setConfirmDelete(true)
+            return
+        }
+        startExport(toDelete = null)
+    }
+
+    /** **Ya** ([delete]) or **Tidak** in the dialog: the export starts either way. */
+    fun onDeletePreviousAnswered(delete: Boolean) {
+        if (!confirmDelete.value) return
+        setConfirmDelete(false)
+        startExport(toDelete = if (delete) session.lastSavedExport else null)
+    }
+
+    /** The dialog was closed without an answer (back, tap outside): nothing is created. */
+    fun onDeletePreviousDismissed() {
+        setConfirmDelete(false)
+    }
+
+    private fun setConfirmDelete(open: Boolean) {
+        confirmDelete.value = open
+        savedStateHandle[KEY_CONFIRM_DELETE] = open
+    }
+
+    private fun startExport(toDelete: SavedExport?) {
+        val settings = session.settings.value
         val time = now()
         val typed = name.value
         val baseName = if (typed == autoName) fileNames.defaultBaseName(time) else fileNames.sanitize(typed, time)
@@ -191,120 +227,101 @@ class ExportViewModel(
         phase.value = ExportPhase.Generating(page = 0, total = 0)
         job = viewModelScope.launch {
             try {
+                // Deleted first, so the new file can take the same name. A failure does not stop
+                // the export.
+                var previousNotDeleted = false
+                if (toDelete != null) {
+                    previousNotDeleted = !saveExport.deleteSaved(toDelete)
+                    session.forgetSavedExport()
+                }
                 val result = generatePdf(images, settings, options) { page, total ->
                     // Called off the main thread; a late call after the end must not undo the result.
                     phase.update { if (it is ExportPhase.Generating) ExportPhase.Generating(page, total) else it }
                 }
-                phase.value = result.toPhase()
+                phase.value = when (result) {
+                    is ExportResult.Success -> saveResult(result, options, previousNotDeleted)
+                    is ExportResult.Failure -> ExportPhase.Failed(result.error, result.detail)
+                    ExportResult.Cancelled -> ExportPhase.Cancelled
+                }
             } catch (e: CancellationException) {
-                // The scope itself was cancelled (screen left): the use case already cleaned up.
+                // Cancelled while saving (the generation step already cleaned up after itself).
+                withContext(NonCancellable) { generatePdf.discard() }
                 phase.value = ExportPhase.Cancelled
                 throw e
             }
         }
     }
 
-    /** **Batal**: stops creating the files; the phase becomes [ExportPhase.Cancelled]. */
-    fun onCancelClicked() {
-        if (state.value.isGenerating) job?.cancel()
+    /**
+     * The storage permission was refused (API 26–28): nothing is created and the reason is shown.
+     */
+    fun onStoragePermissionDenied() {
+        if (state.value.isBusy) return
+        phase.value = ExportPhase.Failed(ExportError.STORAGE_PERMISSION_DENIED, null)
     }
 
-    /**
-     * **Simpan**: asks the screen to open the document picker with the suggested name and type, or
-     * the folder picker in folder mode.
-     */
-    fun onSaveClicked() {
-        if (state.value.isSaving) return
-        val document = currentDocument()
-        when {
-            document != null -> _events.trySend(ExportEvent.CreateDocument(document.fileName, document.mimeType))
-            currentFolderFiles() != null -> _events.trySend(ExportEvent.OpenFolder)
-        }
-    }
-
-    /**
-     * The picker returned [uri] (null if the user backed out). Copies the result there and reports
-     * [ExportEvent.Saved] or [ExportEvent.SaveFailed]. Ignored if the result is gone meanwhile.
-     */
-    fun onSaveTargetChosen(uri: String?) {
-        if (uri == null || state.value.isSaving) return
-        val document = currentDocument() ?: return
-        saving.value = SaveProgress(finished = 0, total = 1)
-        viewModelScope.launch {
-            try {
-                val saved = saveExport(document, uri)
-                _events.trySend(if (saved) ExportEvent.Saved else ExportEvent.SaveFailed)
-            } finally {
-                saving.value = null
-            }
-        }
-    }
-
-    /**
-     * The folder picker returned [treeUri] (null if the user backed out). Writes every PDF there,
-     * continuing past failures, then reports [ExportEvent.FolderSaved] (with the failure count), or
-     * [ExportEvent.SaveFailed] if no file could be written. Ignored if the result is gone meanwhile.
-     */
-    fun onFolderChosen(treeUri: String?) {
-        if (treeUri == null || state.value.isSaving) return
-        val files = currentFolderFiles() ?: return
-        saving.value = SaveProgress(finished = 0, total = files.size)
-        viewModelScope.launch {
-            try {
-                val result = saveExport.saveToFolder(files, treeUri) { finished, total ->
-                    saving.value = SaveProgress(finished, total)
-                }
-                _events.trySend(
-                    if (result.saved > 0) ExportEvent.FolderSaved(result.saved, result.failed)
-                    else ExportEvent.SaveFailed
+    /** Copies the finished files to `Documents/JPG to PDF` and reports where they went. */
+    private suspend fun saveResult(
+        result: ExportResult.Success,
+        options: ExportOptions,
+        previousNotDeleted: Boolean
+    ): ExportPhase {
+        phase.value = ExportPhase.Saving
+        return when (val published = saveExport(options.mode, result.cacheFiles, options.baseName)) {
+            is PublishResult.Success -> {
+                val location = PublicPathFormatter.display(published.subfolder, published.fileNames.singleOrNull())
+                session.rememberSavedExport(
+                    SavedExport(options.quality, published.subfolder, published.fileNames)
                 )
-            } finally {
-                saving.value = null
+                _events.trySend(ExportEvent.SavedTo(location, previousNotDeleted))
+                ExportPhase.Saved(
+                    pageCount = result.pageCount,
+                    fileCount = result.cacheFiles.size,
+                    totalBytes = result.totalBytes,
+                    filePaths = result.cacheFiles,
+                    location = location
+                )
             }
+            is PublishResult.Failure -> ExportPhase.Failed(published.error, null)
         }
     }
 
+    /** **Batal**: stops creating or saving; the phase becomes [ExportPhase.Cancelled]. */
+    fun onCancelClicked() {
+        if (state.value.isBusy) job?.cancel()
+    }
+
     /**
-     * **Bagikan**: asks the screen to share the current result — the PDF (SINGLE_PDF), every PDF
-     * (SEPARATE_TO_FOLDER) or the ZIP (SEPARATE_TO_ZIP). Ignored without a result.
+     * **Buat baru** (after a successful save): empties the session, the saved draft and the temp
+     * files, then asks the screen to go back to Beranda. No confirmation: the result is saved.
      */
+    fun onNewProjectClicked() {
+        if (!state.value.isSaved) return
+        session.startNewAndClearDraft()
+        _events.trySend(ExportEvent.NewProject)
+    }
+
+    /** **Bagikan**: asks the screen to share the saved files (PDF, every PDF, or the ZIP). */
     fun onShareClicked() {
-        val done = phase.value as? ExportPhase.Done ?: return
-        if (done.filePaths.isEmpty()) return
+        val saved = phase.value as? ExportPhase.Saved ?: return
+        if (saved.filePaths.isEmpty()) return
         val mimeType =
             if (session.exportMode.value == ExportMode.SEPARATE_TO_ZIP) SaveExportUseCase.MIME_ZIP
             else SaveExportUseCase.MIME_PDF
-        _events.trySend(ExportEvent.Share(done.filePaths, mimeType))
-    }
-
-    /** The document for the current result, or null if there is nothing to save as one file. */
-    private fun currentDocument(): SaveExportUseCase.Document? {
-        val done = phase.value as? ExportPhase.Done ?: return null
-        return saveExport.documentFor(session.exportMode.value, done.filePaths)
-    }
-
-    /** The PDFs of the current result to save into a folder, or null outside folder mode. */
-    private fun currentFolderFiles(): List<SaveExportUseCase.Document>? {
-        val done = phase.value as? ExportPhase.Done ?: return null
-        return saveExport.folderFilesFor(session.exportMode.value, done.filePaths)
+        _events.trySend(ExportEvent.Share(saved.filePaths, mimeType))
     }
 
     /** Drops a finished, failed or cancelled result after an option changed. */
     private fun discardResult() {
         val old = phase.value
-        if (old is ExportPhase.Idle || old is ExportPhase.Generating) return
+        if (old is ExportPhase.Idle || old is ExportPhase.Generating || old is ExportPhase.Saving) return
         phase.value = ExportPhase.Idle
-        if (old is ExportPhase.Done) viewModelScope.launch { generatePdf.discard() }
-    }
-
-    private fun ExportResult.toPhase(): ExportPhase = when (this) {
-        is ExportResult.Success -> ExportPhase.Done(pageCount, cacheFiles.size, totalBytes, cacheFiles)
-        is ExportResult.Failure -> ExportPhase.Failed(error, detail)
-        ExportResult.Cancelled -> ExportPhase.Cancelled
+        viewModelScope.launch { generatePdf.discard() }
     }
 
     private companion object {
         const val KEY_AUTO_NAME = "export_auto_name"
         const val KEY_NAME = "export_name"
+        const val KEY_CONFIRM_DELETE = "export_confirm_delete"
     }
 }

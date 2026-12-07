@@ -1,15 +1,19 @@
 package com.kn.jpgtopdf.ui.export
 
-import android.content.ActivityNotFoundException
+import android.Manifest
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.format.Formatter
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.children
 import androidx.core.view.isVisible
@@ -32,7 +36,6 @@ import com.kn.jpgtopdf.di.ViewModelFactory
 import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.Quality
-import com.kn.jpgtopdf.domain.usecase.SaveExportUseCase
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.launch
 import java.io.File
@@ -63,19 +66,15 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
     private var startNewDialog: AlertDialog? = null
     private var isStartNewDialogOpen = false
 
-    // CreateDocument fixes the MIME type at registration, so there is one launcher per type.
-    private val createPdfDocument = registerForActivityResult(
-        ActivityResultContracts.CreateDocument(SaveExportUseCase.MIME_PDF)
-    ) { uri -> viewModel.onSaveTargetChosen(uri?.toString()) }
+    // Shown while the state asks for it, so it comes back after rotation or process death.
+    private var deletePreviousDialog: AlertDialog? = null
 
-    private val createZipDocument = registerForActivityResult(
-        ActivityResultContracts.CreateDocument(SaveExportUseCase.MIME_ZIP)
-    ) { uri -> viewModel.onSaveTargetChosen(uri?.toString()) }
-
-    // One-time write access is enough: the files are written right away, nothing is kept.
-    private val openFolder = registerForActivityResult(
-        ActivityResultContracts.OpenDocumentTree()
-    ) { uri -> viewModel.onFolderChosen(uri?.toString()) }
+    // Only API 26–28 need this (D30); from API 29 MediaStore writes without a permission.
+    private val requestStoragePermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) viewModel.onGenerateClicked() else viewModel.onStoragePermissionDenied()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,9 +99,8 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             QUALITY_BUTTONS.entries.firstOrNull { it.value == checkedId }?.key?.let(viewModel::onQualitySelected)
         }
         binding.editName.doAfterTextChanged { if (!isRendering) viewModel.onNameChanged(it?.toString().orEmpty()) }
-        binding.buttonGenerate.setOnClickListener { viewModel.onGenerateClicked() }
+        binding.buttonGenerate.setOnClickListener { onPrimaryClicked() }
         binding.buttonCancel.setOnClickListener { viewModel.onCancelClicked() }
-        binding.buttonSave.setOnClickListener { viewModel.onSaveClicked() }
         binding.buttonShare.setOnClickListener { viewModel.onShareClicked() }
         binding.buttonStartNew.setOnClickListener { confirmStartNew() }
 
@@ -125,29 +123,37 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         if (isStartNewDialogOpen) confirmStartNew()
     }
 
+    /**
+     * The bottom button: **Buat baru** after a save, otherwise **Buat PDF**. On API 26–28 the
+     * storage permission is asked for first, so nothing is created without it.
+     */
+    private fun onPrimaryClicked() {
+        if (viewModel.state.value.isSaved) {
+            viewModel.onNewProjectClicked()
+        } else if (needsStoragePermission()) {
+            requestStoragePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            viewModel.onGenerateClicked()
+        }
+    }
+
+    private fun needsStoragePermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+
     private fun handleEvent(event: ExportEvent) {
         when (event) {
-            is ExportEvent.CreateDocument -> {
-                val launcher =
-                    if (event.mimeType == SaveExportUseCase.MIME_ZIP) createZipDocument else createPdfDocument
-                try {
-                    launcher.launch(event.fileName)
-                } catch (_: ActivityNotFoundException) {
-                    showMessage(R.string.export_save_no_picker)
-                }
-            }
-            ExportEvent.OpenFolder -> try {
-                openFolder.launch(null)
-            } catch (_: ActivityNotFoundException) {
-                showMessage(R.string.export_save_no_picker)
-            }
-            ExportEvent.Saved -> showMessage(R.string.export_saved)
-            ExportEvent.SaveFailed -> showMessage(R.string.export_save_failed)
-            is ExportEvent.FolderSaved -> showMessage(
-                if (event.failed == 0) getString(R.string.export_folder_saved, event.saved)
-                else getString(R.string.export_folder_partial, event.saved, event.failed)
+            is ExportEvent.SavedTo -> showMessage(
+                getString(
+                    if (event.previousNotDeleted) R.string.export_saved_old_kept else R.string.export_saved_at,
+                    event.location
+                )
             )
             is ExportEvent.Share -> share(event.filePaths, event.mimeType)
+            ExportEvent.NewProject ->
+                // Beranda is the start destination, so it is always on the back stack.
+                findNavController().popBackStack(R.id.homeFragment, false)
         }
     }
 
@@ -179,7 +185,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             startActivity(Intent.createChooser(send, getString(R.string.export_share_chooser)))
-        } catch (_: ActivityNotFoundException) {
+        } catch (_: android.content.ActivityNotFoundException) {
             showMessage(R.string.export_share_no_app)
         }
     }
@@ -236,59 +242,71 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             binding.radioGroupMode.children.forEach { it.isEnabled = enabled }
             binding.toggleQuality.children.forEach { it.isEnabled = enabled }
             binding.inputLayoutName.isEnabled = enabled
-            binding.buttonGenerate.isEnabled = enabled
             binding.buttonStartNew.isEnabled = enabled
 
-            renderPhase(state.phase)
-
-            binding.buttonShare.isVisible = state.canShare
-            // The files are being copied; sharing waits until that is over.
-            binding.buttonShare.isEnabled = !state.isSaving
-            binding.buttonSave.isVisible = state.canSave
-            binding.buttonSave.isEnabled = !state.isSaving
-            val progress = state.saveProgress
-            binding.buttonSave.text = when {
-                progress == null -> getString(R.string.action_save)
-                progress.total > 1 -> getString(
-                    R.string.export_saving_progress,
-                    (progress.finished + 1).coerceAtMost(progress.total),
-                    progress.total
-                )
-                else -> getString(R.string.export_saving)
-            }
+            renderPhase(state)
+            renderDeletePreviousDialog(state.confirmDeletePrevious)
         } finally {
             isRendering = false
         }
     }
 
-    private fun renderPhase(phase: ExportPhase) {
-        val generating = phase as? ExportPhase.Generating
-        binding.layoutProgress.isVisible = generating != null
-        binding.buttonGenerate.isVisible = generating == null
-        if (generating != null) {
-            val known = generating.total > 0
+    /** **Hapus file sebelumnya?** Ya / Tidak; closing it any other way cancels the export. */
+    private fun renderDeletePreviousDialog(show: Boolean) {
+        if (!show) {
+            deletePreviousDialog?.dismiss()
+            deletePreviousDialog = null
+        } else if (deletePreviousDialog == null) {
+            deletePreviousDialog = MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.delete_previous_title)
+                .setPositiveButton(R.string.action_yes) { _, _ -> viewModel.onDeletePreviousAnswered(true) }
+                .setNegativeButton(R.string.action_no) { _, _ -> viewModel.onDeletePreviousAnswered(false) }
+                // Back or tap outside only; not the dismiss() calls of this Fragment.
+                .setOnCancelListener { viewModel.onDeletePreviousDismissed() }
+                .show()
+        }
+    }
+
+    private fun renderPhase(state: ExportUiState) {
+        val phase = state.phase
+
+        // Bottom area: the progress block while busy, otherwise the primary button.
+        binding.layoutProgress.isVisible = state.isBusy
+        binding.buttonGenerate.isVisible = !state.isBusy
+        binding.buttonGenerate.setText(
+            if (state.isSaved) R.string.action_new_project else R.string.action_generate_pdf
+        )
+
+        if (phase is ExportPhase.Generating) {
+            val known = phase.total > 0
             binding.textProgress.text = if (known) {
-                getString(R.string.export_progress, generating.page, generating.total)
+                getString(R.string.export_progress, phase.page, phase.total)
             } else {
                 getString(R.string.export_progress_preparing)
             }
             if (known) {
                 binding.progressExport.isIndeterminate = false
-                binding.progressExport.max = generating.total
-                binding.progressExport.setProgressCompat(generating.page, true)
+                binding.progressExport.max = phase.total
+                binding.progressExport.setProgressCompat(phase.page, true)
             } else {
                 binding.progressExport.isIndeterminate = true
             }
+        } else if (phase is ExportPhase.Saving) {
+            binding.textProgress.text = getString(R.string.export_saving)
+            binding.progressExport.isIndeterminate = true
         }
 
-        val done = phase as? ExportPhase.Done
-        binding.cardResult.isVisible = done != null
-        if (done != null) {
-            binding.textResultPages.text = getString(R.string.export_result_pages, done.pageCount)
-            binding.textResultFiles.text = getString(R.string.export_result_files, done.fileCount)
-            binding.textResultSize.text =
-                getString(R.string.export_result_size, Formatter.formatShortFileSize(requireContext(), done.totalBytes))
+        val saved = phase as? ExportPhase.Saved
+        binding.cardResult.isVisible = saved != null
+        if (saved != null) {
+            binding.textResultPages.text = getString(R.string.export_result_pages, saved.pageCount)
+            binding.textResultFiles.text = getString(R.string.export_result_files, saved.fileCount)
+            binding.textResultSize.text = getString(
+                R.string.export_result_size,
+                Formatter.formatShortFileSize(requireContext(), saved.totalBytes)
+            )
         }
+        binding.buttonShare.isVisible = state.canShare
 
         val status = when (phase) {
             is ExportPhase.Failed -> failureText(phase.error, phase.detail)
@@ -304,9 +322,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
                 else com.google.android.material.R.attr.colorOnSurfaceVariant
             )
             binding.textStatus.setTextColor(color)
-            TextViewCompat.setCompoundDrawableTintList(
-                binding.textStatus, android.content.res.ColorStateList.valueOf(color)
-            )
+            TextViewCompat.setCompoundDrawableTintList(binding.textStatus, ColorStateList.valueOf(color))
         }
     }
 
@@ -320,6 +336,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             else getString(R.string.export_error_memory)
         ExportError.WRITE_FAILED -> getString(R.string.export_error_write)
         ExportError.INVALID_SETTINGS -> getString(R.string.export_error_settings)
+        ExportError.STORAGE_PERMISSION_DENIED -> getString(R.string.export_error_storage_permission)
         ExportError.UNKNOWN -> getString(R.string.export_error_generic)
     }
 
@@ -331,6 +348,8 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             dismiss()
         }
         startNewDialog = null
+        deletePreviousDialog?.dismiss()
+        deletePreviousDialog = null
         _binding = null
     }
 

@@ -1,10 +1,12 @@
 package com.kn.jpgtopdf.domain.repository
 
 import com.kn.jpgtopdf.domain.model.ExportResult
+import com.kn.jpgtopdf.domain.model.PublishResult
 
 /**
- * Files of one export in `cache/export/` (spec 03 §9). Files are addressed by plain file name,
- * the same name given to [PdfOutput.Export]. No method throws except for coroutine cancellation.
+ * Files of one export in `cache/export/` (spec 03 §9), and their copy to `Documents/JPG to PDF`
+ * (D30). Files are addressed by plain file name, the same name given to [PdfOutput.Export].
+ * No method throws except for coroutine cancellation.
  */
 interface ExportRepository {
 
@@ -26,23 +28,23 @@ interface ExportRepository {
     suspend fun zip(zipFileName: String, entryFileNames: List<String>): ExportResult
 
     /**
-     * Copies `cache/export/<fileName>` into the document [targetUri] (a `content://` URI from the
-     * system file picker, as a string), replacing its contents.
+     * Copies the cache files [fileNames] into `Documents/JPG to PDF`.
      *
-     * @return true when every byte was written. On failure the target document is deleted if the
-     *   provider allows it, so no empty or partial file is left behind. Cancellation is propagated
-     *   as a `CancellationException` (after the same cleanup).
+     * - [folderName] null: exactly one file, saved directly in the export folder under a unique name.
+     * - [folderName] set: a new folder with a unique name based on it, holding every file under its
+     *   own name.
+     *
+     * @return [PublishResult.Success] with the names actually used, or [PublishResult.Failure].
+     *   On failure (or cancellation, which is then rethrown) every file written by this call is
+     *   deleted where the system allows it.
      */
-    suspend fun copyToDocument(fileName: String, targetUri: String): Boolean
+    suspend fun publish(fileNames: List<String>, folderName: String?): PublishResult
 
     /**
-     * Creates a new document named [fileName] of type [mimeType] in the folder [treeUri] (a
-     * `content://` tree URI from the system folder picker, as a string) and copies
-     * `cache/export/<fileName>` into it. The provider may rename it if the name is taken.
+     * Deletes files saved earlier by [publish]: [fileNames] in `Documents/JPG to PDF`, or in its
+     * folder [subfolder], which is then removed too if it is empty.
      *
-     * @return true when every byte was written. On failure the new document is deleted if the
-     *   provider allows it. Cancellation is propagated as a `CancellationException` (after the same
-     *   cleanup).
+     * @return false if at least one file could not be deleted (e.g. the user moved or removed it).
      */
-    suspend fun copyToFolder(fileName: String, treeUri: String, mimeType: String): Boolean
+    suspend fun deleteSaved(subfolder: String?, fileNames: List<String>): Boolean
 }

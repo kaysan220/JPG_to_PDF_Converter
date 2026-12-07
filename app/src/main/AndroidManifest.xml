@@ -9,6 +9,12 @@
         android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- Saving to Documents/JPG to PDF below Android 10 only (D30). From API 29 MediaStore
+         writes without a permission, so this is not requested there. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
     <application
         android:name=".JpgToPdfApp"
         android:allowBackup="true"

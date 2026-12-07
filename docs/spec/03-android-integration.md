@@ -82,14 +82,16 @@ Aturan:
 
 ## 6. Ekspor, simpan, bagikan
 1. **Buat PDF** → file di `cache/export/`. Jumlah halaman & ukuran dibaca dari hasil.
-2. **Simpan:**
-   - SINGLE_PDF / ZIP: `ActivityResultContracts.CreateDocument("application/pdf" | "application/zip")` → salin dari cache ke URI.
-   - SEPARATE_TO_FOLDER: `ActivityResultContracts.OpenDocumentTree` → `DocumentFile.fromTreeUri(...).createFile("application/pdf", nama)` untuk tiap file.
+2. **Simpan otomatis (D30, T8.11):** setelah file dibuat, langsung disalin ke `Documents/JPG to PDF` tanpa pemilih lokasi (`data/storage/DocumentSaver`):
+   - API 29+: `MediaStore.Files` dengan `RELATIVE_PATH = "Documents/JPG to PDF/"`. Baris dibuat dengan `IS_PENDING = 1`, lalu dibuka dengan `IS_PENDING = 0`. Tanpa izin.
+   - API 26–28: `File` di `Environment.getExternalStorageDirectory()/Documents/JPG to PDF/`; folder dibuat bila belum ada.
+   - SINGLE_PDF / ZIP: satu file di folder ekspor. SEPARATE_TO_FOLDER: folder baru bernama nama dasar, berisi tiap PDF.
+   - Nama bentrok diberi akhiran `(2)`, `(3)`, … (`PublicPathFormatter`), tidak menimpa file lain. Gagal menulis atau dibatalkan → file yang sudah ditulis di Documents dihapus.
 3. **Bagikan:** URI `FileProvider` dari file cache → `ACTION_SEND` (1 file) atau `ACTION_SEND_MULTIPLE`, `FLAG_GRANT_READ_URI_PERMISSION`, lewat `Intent.createChooser`. Mode ZIP membagikan file ZIP.
 4. ZIP dibuat dengan `java.util.zip.ZipOutputStream`.
 
 ## 7. Izin
-Satu izin runtime: `CAMERA` (D27), diminta saat kamera dibuka; `uses-feature android.hardware.camera required="false"`. Photo Picker, SAF, dan FileProvider tidak memerlukan izin. Manifest **tidak** mendeklarasikan `READ_EXTERNAL_STORAGE`, `READ_MEDIA_IMAGES`, atau `WRITE_EXTERNAL_STORAGE` (yang terakhir berubah di T8.11).
+Izin runtime: `CAMERA` (D27), diminta saat kamera dibuka; `uses-feature android.hardware.camera required="false"`. Photo Picker dan FileProvider tidak memerlukan izin. Penyimpanan ke Documents (D30): `WRITE_EXTERNAL_STORAGE` dengan `maxSdkVersion="28"`, diminta saat Buat PDF; API 29+ memakai MediaStore tanpa izin. Manifest **tidak** mendeklarasikan `READ_EXTERNAL_STORAGE` atau `READ_MEDIA_IMAGES`.
 
 ## 8. State & lifecycle
 | Kategori | Isi | Tempat |

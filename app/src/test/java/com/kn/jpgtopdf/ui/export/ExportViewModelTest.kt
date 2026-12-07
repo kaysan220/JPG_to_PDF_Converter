@@ -16,9 +16,9 @@ import com.kn.jpgtopdf.ui.FakeSettingsRepository
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -93,7 +94,9 @@ class ExportViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun done() = phase as ExportPhase.Done
+    private fun saved() = phase as ExportPhase.Saved
+
+    private val folderNames = listOf("Laporan_001.pdf", "Laporan_002.pdf", "Laporan_003.pdf")
 
     // --- initial state ---
 
@@ -130,21 +133,24 @@ class ExportViewModelTest {
         assertEquals(first.state.value.name, newViewModel().state.value.name)
     }
 
-    // --- create PDF ---
+    // --- create and save ---
 
     @Test
-    fun generate_untouchedNameUsesTheTimeOfTheClick() {
+    fun generate_untouchedNameUsesTheTimeOfTheClickAndIsSaved() {
         clock = LocalDateTime.of(2026, 12, 1, 19, 20, 0)
         vm.onGenerateClicked()
-        assertEquals(listOf("JPG to PDF-20261201-192000.pdf"), pdf.calls.map { it.fileName })
-        val result = done()
+        val name = "JPG to PDF-20261201-192000.pdf"
+        assertEquals(listOf(name), pdf.calls.map { it.fileName })
+        assertEquals(listOf(listOf(name) to null), disk.publishCalls)
+        val result = saved()
         assertEquals(3, result.pageCount)
         assertEquals(1, result.fileCount)
         assertEquals(3000L, result.totalBytes)
+        assertEquals("Documents/JPG to PDF/$name", result.location)
     }
 
     @Test
-    fun generate_typedNameIsSanitizedAndKeptAfterEmptyFallsBack() {
+    fun generate_typedNameIsSanitized() {
         vm.onNameChanged("Lap/or:an.pdf")
         vm.onGenerateClicked()
         assertEquals("Laporan.pdf", pdf.calls.single().fileName)
@@ -159,22 +165,25 @@ class ExportViewModelTest {
     }
 
     @Test
-    fun generate_separateFolderGivesOneFilePerImage() {
+    fun generate_separateFolderGivesOneFilePerImageSavedInANamedFolder() {
         vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
+        vm.onNameChanged("Laporan")
         vm.onGenerateClicked()
         assertEquals(3, pdf.calls.size)
         assertTrue(pdf.calls.all { it.forceOnePerPage })
-        assertEquals(3, done().fileCount)
-        assertEquals(3, done().pageCount)
+        assertEquals(listOf(folderNames to "Laporan"), disk.publishCalls)
+        assertEquals(3, saved().fileCount)
+        assertEquals(3, saved().pageCount)
+        assertEquals("Documents/JPG to PDF/Laporan/", saved().location)
     }
 
     @Test
-    fun generate_zipGivesOneArchive() {
+    fun generate_zipGivesOneArchiveSaved() {
         vm.onModeSelected(ExportMode.SEPARATE_TO_ZIP)
         vm.onGenerateClicked()
-        assertEquals(1, done().fileCount)
-        assertTrue(done().filePaths.single().endsWith("$autoName.zip"))
-        assertEquals(FakeExportRepository.ZIP_BYTES, done().totalBytes)
+        assertEquals(1, saved().fileCount)
+        assertTrue(saved().location.endsWith("$autoName.zip"))
+        assertEquals(FakeExportRepository.ZIP_BYTES, saved().totalBytes)
     }
 
     @Test
@@ -191,16 +200,18 @@ class ExportViewModelTest {
         vm = newViewModel()
         vm.onGenerateClicked()
         assertEquals(ExportError.NO_VALID_IMAGES, (phase as ExportPhase.Failed).error)
+        assertTrue(disk.publishCalls.isEmpty())
     }
 
     @Test
-    fun generate_failureShowsErrorAndLeavesNoFiles() {
+    fun generate_failureShowsErrorSavesNothingAndLeavesNoFiles() {
         pdf.failOnCall = 1
         vm.onGenerateClicked()
         val failed = phase as ExportPhase.Failed
         assertEquals(ExportError.IMAGE_UNREADABLE, failed.error)
         assertEquals("broken.jpg", failed.detail)
         assertTrue(disk.files.isEmpty())
+        assertTrue(disk.publishCalls.isEmpty())
         assertTrue(state.optionsEnabled)
     }
 
@@ -210,7 +221,30 @@ class ExportViewModelTest {
         vm.onGenerateClicked()
         pdf.failOnCall = 0
         vm.onGenerateClicked()
-        assertTrue(phase is ExportPhase.Done)
+        assertTrue(phase is ExportPhase.Saved)
+    }
+
+    @Test
+    fun save_writeFailureShowsWriteError() {
+        disk.failPublish = true
+        vm.onGenerateClicked()
+        assertEquals(ExportPhase.Failed(ExportError.WRITE_FAILED, null), phase)
+        assertTrue(state.optionsEnabled)
+    }
+
+    @Test
+    fun storagePermissionDenied_createsNothingAndSaysWhy() {
+        vm.onStoragePermissionDenied()
+        assertEquals(ExportPhase.Failed(ExportError.STORAGE_PERMISSION_DENIED, null), phase)
+        assertTrue(pdf.calls.isEmpty())
+        assertTrue(disk.publishCalls.isEmpty())
+    }
+
+    @Test
+    fun saved_emitsOneEventWithTheLocation() {
+        val events = collectEvents()
+        vm.onGenerateClicked()
+        assertEquals(listOf<ExportEvent>(ExportEvent.SavedTo(saved().location)), events)
     }
 
     // --- progress & cancel ---
@@ -231,11 +265,23 @@ class ExportViewModelTest {
 
         scheduler.advanceTimeBy(1000)
         scheduler.runCurrent()
-        assertTrue(phase is ExportPhase.Done)
+        assertTrue(phase is ExportPhase.Saved)
     }
 
     @Test
-    fun cancel_setsCancelledAndLeavesNoFiles() {
+    fun saving_isShownWhileCopyingAndOptionsStayLocked() {
+        disk.publishMillis = 1000
+        vm.onGenerateClicked()
+        assertEquals(ExportPhase.Saving, phase)
+        assertFalse(state.optionsEnabled)
+        assertTrue(state.isBusy)
+
+        scheduler.advanceUntilIdle()
+        assertTrue(phase is ExportPhase.Saved)
+    }
+
+    @Test
+    fun cancel_duringGenerationSetsCancelledAndLeavesNoFiles() {
         pdf.millisPerPage = 1000
         vm.onGenerateClicked()
         scheduler.advanceTimeBy(1500)
@@ -247,7 +293,21 @@ class ExportViewModelTest {
 
         assertEquals(ExportPhase.Cancelled, phase)
         assertTrue(disk.files.isEmpty())
+        assertTrue(disk.publishCalls.isEmpty())
         assertTrue(state.optionsEnabled)
+    }
+
+    @Test
+    fun cancel_duringSavingSetsCancelledAndLeavesNoFiles() {
+        disk.publishMillis = 1000
+        vm.onGenerateClicked()
+        assertEquals(ExportPhase.Saving, phase)
+
+        vm.onCancelClicked()
+        scheduler.runCurrent()
+
+        assertEquals(ExportPhase.Cancelled, phase)
+        assertTrue(disk.files.isEmpty())
     }
 
     @Test
@@ -260,7 +320,7 @@ class ExportViewModelTest {
 
         pdf.millisPerPage = 0
         vm.onGenerateClicked()
-        assertTrue(phase is ExportPhase.Done)
+        assertTrue(phase is ExportPhase.Saved)
         assertEquals(1, disk.files.size)
     }
 
@@ -290,26 +350,51 @@ class ExportViewModelTest {
         assertEquals(autoName, state.name)
     }
 
-    // --- discarding a result ---
+    // --- after saving: Buat baru and discarding ---
 
     @Test
-    fun changingModeAfterResultDiscardsItAndDeletesFiles() {
+    fun generate_isIgnoredAfterSaving_becauseTheButtonIsBuatBaru() {
         vm.onGenerateClicked()
-        assertTrue(phase is ExportPhase.Done)
+        vm.onGenerateClicked()
+        assertEquals(1, pdf.calls.size)
+        assertTrue(state.isSaved)
+    }
+
+    @Test
+    fun newProject_notAvailableBeforeSaving() {
+        val events = collectEvents()
+        vm.onNewProjectClicked()
+        assertTrue(events.isEmpty())
+        assertEquals(3, session.state.value.images.size)
+    }
+
+    @Test
+    fun newProject_afterSaving_emptiesSessionAndGoesHome() {
+        val events = collectEvents()
+        vm.onGenerateClicked()
+        vm.onNewProjectClicked()
+        assertTrue(session.state.value.images.isEmpty())
+        assertEquals(ExportEvent.NewProject, events.last())
+    }
+
+    @Test
+    fun changingModeAfterSavingDiscardsResultAndDeletesCacheFiles() {
+        vm.onGenerateClicked()
+        assertTrue(phase is ExportPhase.Saved)
         vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
         assertEquals(ExportPhase.Idle, phase)
         assertTrue(disk.files.isEmpty())
     }
 
     @Test
-    fun changingQualityAfterResultDiscardsIt() {
+    fun changingQualityAfterSavingDiscardsIt() {
         vm.onGenerateClicked()
         vm.onQualitySelected(Quality.SMALL)
         assertEquals(ExportPhase.Idle, phase)
     }
 
     @Test
-    fun changingNameAfterResultDiscardsIt() {
+    fun changingNameAfterSavingDiscardsIt() {
         vm.onGenerateClicked()
         vm.onNameChanged("Baru")
         assertEquals(ExportPhase.Idle, phase)
@@ -317,7 +402,7 @@ class ExportViewModelTest {
     }
 
     @Test
-    fun changingOptionAfterFailureOrCancelClearsTheMessage() {
+    fun changingOptionAfterFailureClearsTheMessage() {
         pdf.failOnCall = 1
         vm.onGenerateClicked()
         assertTrue(phase is ExportPhase.Failed)
@@ -331,200 +416,145 @@ class ExportViewModelTest {
         vm.onModeSelected(ExportMode.SINGLE_PDF)
         vm.onQualitySelected(Quality.BALANCED)
         vm.onNameChanged(state.name)
-        assertTrue(phase is ExportPhase.Done)
+        assertTrue(phase is ExportPhase.Saved)
         assertEquals(1, disk.files.size)
     }
 
-    // --- save ---
+    // --- delete the previous result (T8.12) ---
 
-    @Test
-    fun save_notAvailableBeforeAResult() {
-        val events = collectEvents()
-        assertFalse(state.canSave)
-        vm.onSaveClicked()
-        vm.onSaveTargetChosen("content://docs/1")
-        vm.onFolderChosen("content://tree/1")
-        assertTrue(events.isEmpty())
-        assertTrue(disk.copyCalls.isEmpty())
-        assertTrue(disk.folderCalls.isEmpty())
-    }
-
-    // --- save to folder ---
-
-    private fun generateFolder() {
-        vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
+    /** Saves "Laporan" with Seimbang, then picks Tinggi. */
+    private fun saveThenChangeQuality() {
         vm.onNameChanged("Laporan")
         vm.onGenerateClicked()
-    }
-
-    private val folderNames = listOf("Laporan_001.pdf", "Laporan_002.pdf", "Laporan_003.pdf")
-
-    @Test
-    fun folder_saveOpensFolderPicker() {
-        val events = collectEvents()
-        generateFolder()
-        assertTrue(phase is ExportPhase.Done)
-        assertTrue(state.canSave)
-        vm.onSaveClicked()
-        assertEquals(listOf<ExportEvent>(ExportEvent.OpenFolder), events)
-        // A document chosen for some other reason is not used in folder mode.
-        vm.onSaveTargetChosen("content://docs/1")
-        assertTrue(disk.copyCalls.isEmpty())
+        vm.onQualitySelected(Quality.HIGH)
     }
 
     @Test
-    fun folder_chosen_writesEveryFileAndReportsSuccess() {
-        val events = collectEvents()
-        generateFolder()
-        vm.onFolderChosen("content://tree/1")
-        assertEquals(folderNames.map { Triple(it, "content://tree/1", "application/pdf") }, disk.folderCalls)
-        assertEquals(listOf<ExportEvent>(ExportEvent.FolderSaved(saved = 3, failed = 0)), events)
-        assertFalse(state.isSaving)
-        assertTrue(phase is ExportPhase.Done)
-    }
-
-    @Test
-    fun folder_someFail_othersContinueAndFailuresAreCounted() {
-        val events = collectEvents()
-        disk.failFolderFiles += "Laporan_002.pdf"
-        generateFolder()
-        vm.onFolderChosen("content://tree/1")
-        assertEquals(3, disk.folderCalls.size)
-        assertEquals(listOf<ExportEvent>(ExportEvent.FolderSaved(saved = 2, failed = 1)), events)
-    }
-
-    @Test
-    fun folder_allFail_reportsSaveFailed() {
-        val events = collectEvents()
-        disk.failFolderFiles += folderNames
-        generateFolder()
-        vm.onFolderChosen("content://tree/1")
-        assertEquals(listOf<ExportEvent>(ExportEvent.SaveFailed), events)
-    }
-
-    @Test
-    fun folder_progressIsShownAndOptionsBlockedWhileSaving() {
-        val events = collectEvents()
-        disk.copyMillis = 1_000
-        generateFolder()
-        vm.onFolderChosen("content://tree/1")
-        assertEquals(SaveProgress(0, 3), state.saveProgress)
-        assertFalse(state.optionsEnabled)
-
-        scheduler.advanceTimeBy(1_500)
-        assertEquals(SaveProgress(1, 3), state.saveProgress)
-        vm.onFolderChosen("content://tree/2")
-        vm.onSaveClicked()
-        vm.onModeSelected(ExportMode.SINGLE_PDF)
-        assertEquals(ExportMode.SEPARATE_TO_FOLDER, state.mode)
-
-        scheduler.advanceUntilIdle()
-        assertEquals(null, state.saveProgress)
-        assertTrue(state.optionsEnabled)
-        assertTrue(disk.folderCalls.all { it.second == "content://tree/1" })
-        assertEquals(listOf<ExportEvent>(ExportEvent.FolderSaved(3, 0)), events)
-    }
-
-    @Test
-    fun folder_pickerDismissedOrResultDiscarded_doesNothing() {
-        generateFolder()
-        vm.onFolderChosen(null)
-        vm.onQualitySelected(Quality.SMALL)
-        vm.onFolderChosen("content://tree/1")
-        assertTrue(disk.folderCalls.isEmpty())
-    }
-
-    @Test
-    fun singleMode_ignoresFolderResult() {
+    fun firstExport_asksNothing() {
         vm.onGenerateClicked()
-        vm.onFolderChosen("content://tree/1")
-        assertTrue(disk.folderCalls.isEmpty())
+        assertFalse(state.confirmDeletePrevious)
+        assertTrue(state.isSaved)
     }
 
     @Test
-    fun save_singlePdf_opensPickerWithPdfNameAndType() {
-        val events = collectEvents()
-        vm.onNameChanged("Laporan")
+    fun sameQualityAgain_asksNothing() {
         vm.onGenerateClicked()
-        assertTrue(state.canSave)
-        vm.onSaveClicked()
-        assertEquals(listOf(ExportEvent.CreateDocument("Laporan.pdf", "application/pdf")), events)
-    }
-
-    @Test
-    fun save_zip_opensPickerWithZipNameAndType() {
-        val events = collectEvents()
-        vm.onModeSelected(ExportMode.SEPARATE_TO_ZIP)
-        vm.onNameChanged("Laporan")
-        vm.onGenerateClicked()
-        vm.onSaveClicked()
-        assertEquals(listOf(ExportEvent.CreateDocument("Laporan.zip", "application/zip")), events)
-    }
-
-    @Test
-    fun save_targetChosen_copiesAndReportsSuccess() {
-        val events = collectEvents()
-        vm.onNameChanged("Laporan")
-        vm.onGenerateClicked()
-        vm.onSaveTargetChosen("content://docs/1")
-        assertEquals(listOf("Laporan.pdf" to "content://docs/1"), disk.copyCalls)
-        assertEquals(listOf<ExportEvent>(ExportEvent.Saved), events)
-        assertFalse(state.isSaving)
-        // The result stays, so it can be saved again or shared.
-        assertTrue(phase is ExportPhase.Done)
-        assertTrue(state.canSave)
-    }
-
-    @Test
-    fun save_failureIsReported() {
-        val events = collectEvents()
-        disk.failCopy = true
-        vm.onGenerateClicked()
-        vm.onSaveTargetChosen("content://docs/1")
-        assertEquals(listOf<ExportEvent>(ExportEvent.SaveFailed), events)
-        assertFalse(state.isSaving)
-    }
-
-    @Test
-    fun save_pickerDismissed_doesNothing() {
-        val events = collectEvents()
-        vm.onGenerateClicked()
-        vm.onSaveTargetChosen(null)
-        assertTrue(disk.copyCalls.isEmpty())
-        assertTrue(events.isEmpty())
-    }
-
-    @Test
-    fun save_whileSaving_optionsAndNewSavesAreBlocked() {
-        val events = collectEvents()
-        disk.copyMillis = 1_000
-        vm.onGenerateClicked()
-        vm.onSaveTargetChosen("content://docs/1")
-        assertTrue(state.isSaving)
-        assertFalse(state.optionsEnabled)
-
-        vm.onSaveTargetChosen("content://docs/2")
-        vm.onSaveClicked()
-        vm.onModeSelected(ExportMode.SEPARATE_TO_ZIP)
         vm.onNameChanged("Lain")
         vm.onGenerateClicked()
-        assertEquals(1, disk.copyCalls.size)
-        assertEquals(ExportMode.SINGLE_PDF, state.mode)
-        assertEquals(1, pdf.calls.size)
-        assertTrue(phase is ExportPhase.Done)
-
-        scheduler.advanceUntilIdle()
-        assertFalse(state.isSaving)
-        assertTrue(state.optionsEnabled)
-        assertEquals(listOf<ExportEvent>(ExportEvent.Saved), events)
+        assertFalse(state.confirmDeletePrevious)
+        assertEquals(2, pdf.calls.size)
     }
 
     @Test
-    fun save_afterResultDiscarded_isIgnored() {
+    fun qualityChangedAndChangedBack_asksNothing() {
+        saveThenChangeQuality()
+        vm.onQualitySelected(Quality.BALANCED)
         vm.onGenerateClicked()
-        vm.onQualitySelected(Quality.SMALL)
-        vm.onSaveTargetChosen("content://docs/1")
-        assertTrue(disk.copyCalls.isEmpty())
+        assertFalse(state.confirmDeletePrevious)
+        assertEquals(2, pdf.calls.size)
+    }
+
+    @Test
+    fun otherQuality_asksBeforeAnythingIsCreated() {
+        saveThenChangeQuality()
+        vm.onGenerateClicked()
+        assertTrue(state.confirmDeletePrevious)
+        assertEquals(ExportPhase.Idle, phase)
+        assertEquals(1, pdf.calls.size)
+        assertTrue(disk.deleteCalls.isEmpty())
+    }
+
+    @Test
+    fun answerYes_deletesThePreviousFileThenCreates() {
+        saveThenChangeQuality()
+        vm.onGenerateClicked()
+        vm.onDeletePreviousAnswered(true)
+        assertEquals(listOf<Pair<String?, List<String>>>(null to listOf("Laporan.pdf")), disk.deleteCalls)
+        assertEquals(2, pdf.calls.size)
+        assertFalse(state.confirmDeletePrevious)
+        assertTrue(state.isSaved)
+    }
+
+    @Test
+    fun answerYes_inFolderMode_deletesTheWholeFolder() {
+        vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
+        saveThenChangeQuality()
+        vm.onGenerateClicked()
+        vm.onDeletePreviousAnswered(true)
+        assertEquals(listOf<Pair<String?, List<String>>>("Laporan" to folderNames), disk.deleteCalls)
+    }
+
+    @Test
+    fun answerNo_keepsThePreviousFileAndCreates() {
+        saveThenChangeQuality()
+        vm.onGenerateClicked()
+        vm.onDeletePreviousAnswered(false)
+        assertTrue(disk.deleteCalls.isEmpty())
+        assertEquals(2, pdf.calls.size)
+        assertEquals(Quality.HIGH, session.lastSavedExport?.quality)
+    }
+
+    @Test
+    fun dismiss_createsNothingAndAsksAgainNextTime() {
+        saveThenChangeQuality()
+        vm.onGenerateClicked()
+        vm.onDeletePreviousDismissed()
+        assertFalse(state.confirmDeletePrevious)
+        assertEquals(ExportPhase.Idle, phase)
+        assertEquals(1, pdf.calls.size)
+        assertTrue(disk.deleteCalls.isEmpty())
+
+        vm.onGenerateClicked()
+        assertTrue(state.confirmDeletePrevious)
+    }
+
+    @Test
+    fun deleteFails_stillCreatesAndSaysSo() {
+        val events = collectEvents()
+        disk.failDelete = true
+        saveThenChangeQuality()
+        vm.onGenerateClicked()
+        vm.onDeletePreviousAnswered(true)
+        assertTrue(state.isSaved)
+        assertEquals(
+            listOf(false, true),
+            events.filterIsInstance<ExportEvent.SavedTo>().map { it.previousNotDeleted }
+        )
+    }
+
+    @Test
+    fun previousResultIsRememberedAfterLeavingTheScreen() {
+        saveThenChangeQuality()
+        handle = SavedStateHandle()
+        vm = newViewModel()
+        vm.onGenerateClicked()
+        assertTrue(state.confirmDeletePrevious)
+    }
+
+    @Test
+    fun newProject_forgetsThePreviousResult() {
+        vm.onGenerateClicked()
+        vm.onNewProjectClicked()
+        assertNull(session.lastSavedExport)
+    }
+
+    @Test
+    fun dialogAndPreviousResultAreRestoredFromSavedState() {
+        val sessionHandle = SavedStateHandle()
+        fun newSession() =
+            SessionViewModel(sessionHandle, LoadImagesUseCase(FakeImages), NoTempFiles, FakeSettingsRepository())
+        session = newSession()
+        session.addImages(listOf("a.jpg"), isTemp = false)
+        vm = newViewModel()
+        saveThenChangeQuality()
+        vm.onGenerateClicked()
+
+        // Process death: both ViewModels are rebuilt from their saved state.
+        session = newSession()
+        vm = newViewModel()
+        assertTrue(state.confirmDeletePrevious)
+        vm.onDeletePreviousAnswered(true)
+        assertEquals(listOf<Pair<String?, List<String>>>(null to listOf("Laporan.pdf")), disk.deleteCalls)
     }
 
     // --- share ---
@@ -543,17 +573,18 @@ class ExportViewModelTest {
         vm.onGenerateClicked()
         assertTrue(state.canShare)
         vm.onShareClicked()
-        assertEquals(listOf(ExportEvent.Share(done().filePaths, "application/pdf")), events)
-        assertEquals(1, done().filePaths.size)
+        assertEquals(listOf(ExportEvent.Share(saved().filePaths, "application/pdf")), events.filterIsInstance<ExportEvent.Share>())
+        assertEquals(1, saved().filePaths.size)
     }
 
     @Test
     fun share_folder_sharesEveryPdfInOrder() {
         val events = collectEvents()
-        generateFolder()
-        assertTrue(state.canShare)
+        vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
+        vm.onNameChanged("Laporan")
+        vm.onGenerateClicked()
         vm.onShareClicked()
-        val share = events.single() as ExportEvent.Share
+        val share = events.filterIsInstance<ExportEvent.Share>().single()
         assertEquals("application/pdf", share.mimeType)
         assertEquals(folderNames, share.filePaths.map { it.substringAfterLast('/').substringAfterLast('\\') })
     }
@@ -565,22 +596,16 @@ class ExportViewModelTest {
         vm.onNameChanged("Laporan")
         vm.onGenerateClicked()
         vm.onShareClicked()
-        val share = events.single() as ExportEvent.Share
+        val share = events.filterIsInstance<ExportEvent.Share>().single()
         assertEquals("application/zip", share.mimeType)
         assertEquals(listOf("Laporan.zip"), share.filePaths.map { it.substringAfterLast('/').substringAfterLast('\\') })
     }
 
     @Test
-    fun share_afterResultDiscardedOrWhileGenerating_isIgnored() {
+    fun share_whileGenerating_isIgnored() {
         val events = collectEvents()
-        vm.onGenerateClicked()
-        vm.onQualitySelected(Quality.SMALL)
-        assertFalse(state.canShare)
-        vm.onShareClicked()
-
         pdf.millisPerPage = 1000
         vm.onGenerateClicked()
-        assertTrue(state.isGenerating)
         assertFalse(state.canShare)
         vm.onShareClicked()
         assertTrue(events.isEmpty())

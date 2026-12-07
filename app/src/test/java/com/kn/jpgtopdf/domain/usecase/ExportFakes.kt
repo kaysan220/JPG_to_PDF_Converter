@@ -4,13 +4,14 @@ import com.kn.jpgtopdf.domain.model.ExportError
 import com.kn.jpgtopdf.domain.model.ExportResult
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.PdfSettings
+import com.kn.jpgtopdf.domain.model.PublishResult
 import com.kn.jpgtopdf.domain.repository.ExportRepository
 import com.kn.jpgtopdf.domain.repository.PdfOutput
 import com.kn.jpgtopdf.domain.repository.PdfRepository
 import com.kn.jpgtopdf.domain.repository.PreviewPage
 import kotlinx.coroutines.delay
 
-/** Fake `cache/export/`: [files] holds the names currently "on disk". */
+/** Fake `cache/export/` plus `Documents/JPG to PDF`: [files] holds the names currently "on disk". */
 class FakeExportRepository : ExportRepository {
     val files = mutableSetOf<String>()
     var clearCount = 0
@@ -33,29 +34,32 @@ class FakeExportRepository : ExportRepository {
         return ExportResult.Success(listOf("/cache/export/$zipFileName"), 0, ZIP_BYTES)
     }
 
-    /** (fileName, targetUri) of every copy request. */
-    val copyCalls = mutableListOf<Pair<String, String>>()
-    var failCopy = false
+    /** (file names, folder name or null) of every publish request. */
+    val publishCalls = mutableListOf<Pair<List<String>, String?>>()
 
-    /** Virtual time a copy takes. */
-    var copyMillis = 0L
+    /** Makes the next publish fail. */
+    var failPublish = false
 
-    override suspend fun copyToDocument(fileName: String, targetUri: String): Boolean {
-        copyCalls += fileName to targetUri
-        if (copyMillis > 0) delay(copyMillis)
-        return !failCopy && fileName in files
+    /** Virtual time a publish takes. */
+    var publishMillis = 0L
+
+    override suspend fun publish(fileNames: List<String>, folderName: String?): PublishResult {
+        publishCalls += fileNames to folderName
+        if (publishMillis > 0) delay(publishMillis)
+        if (failPublish || fileNames.any { it !in files }) return PublishResult.Failure(ExportError.WRITE_FAILED)
+        // The fake keeps the names as they are; the real repository makes them unique.
+        return PublishResult.Success(subfolder = folderName, fileNames = fileNames)
     }
 
-    /** (fileName, treeUri, mimeType) of every folder copy request. */
-    val folderCalls = mutableListOf<Triple<String, String, String>>()
+    /** (folder name or null, file names) of every delete request. */
+    val deleteCalls = mutableListOf<Pair<String?, List<String>>>()
 
-    /** File names whose folder copy fails. */
-    val failFolderFiles = mutableSetOf<String>()
+    /** Makes deleting saved files fail. */
+    var failDelete = false
 
-    override suspend fun copyToFolder(fileName: String, treeUri: String, mimeType: String): Boolean {
-        folderCalls += Triple(fileName, treeUri, mimeType)
-        if (copyMillis > 0) delay(copyMillis)
-        return fileName !in failFolderFiles && fileName in files
+    override suspend fun deleteSaved(subfolder: String?, fileNames: List<String>): Boolean {
+        deleteCalls += subfolder to fileNames
+        return !failDelete
     }
 
     companion object {

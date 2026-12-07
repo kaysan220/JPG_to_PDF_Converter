@@ -18,6 +18,7 @@ import com.kn.jpgtopdf.domain.model.PageSize
 import com.kn.jpgtopdf.domain.model.PaperType
 import com.kn.jpgtopdf.domain.model.PdfSettings
 import com.kn.jpgtopdf.domain.model.Quality
+import com.kn.jpgtopdf.domain.model.SavedExport
 import com.kn.jpgtopdf.domain.model.SettingsValidator
 import com.kn.jpgtopdf.domain.repository.DraftRepository
 import com.kn.jpgtopdf.domain.repository.NoDraftRepository
@@ -503,6 +504,29 @@ class SessionViewModel(
     }
 
     /**
+     * What the last successful export of this project saved to Documents, or null. Kept here, not
+     * in the export screen, so it lasts as long as the project: leaving that screen keeps it,
+     * [startNew] forgets it. Survives process death.
+     */
+    val lastSavedExport: SavedExport?
+        get() {
+            val fields = savedStateHandle.get<ArrayList<String>>(KEY_LAST_SAVED) ?: return null
+            val quality = Quality.entries.firstOrNull { it.name == fields.getOrNull(0) } ?: return null
+            if (fields.size < 3) return null
+            return SavedExport(quality, subfolder = fields[1].ifEmpty { null }, fileNames = fields.drop(2))
+        }
+
+    fun rememberSavedExport(export: SavedExport) {
+        savedStateHandle[KEY_LAST_SAVED] =
+            ArrayList(listOf(export.quality.name, export.subfolder.orEmpty()) + export.fileNames)
+    }
+
+    /** The remembered export was deleted. */
+    fun forgetSavedExport() {
+        savedStateHandle.remove<ArrayList<String>>(KEY_LAST_SAVED)
+    }
+
+    /**
      * **Mulai Baru**: empties the session (images only; settings, export mode and quality stay)
      * and deletes every temp file (`camera/`, `preview/`, `export/`). Imports still running are
      * dropped when they finish, and a pending undo or camera capture is discarded.
@@ -514,6 +538,7 @@ class SessionViewModel(
         _unreadableAfterRestore.value = 0
         savedStateHandle.remove<ArrayList<String>>(KEY_PENDING_CAPTURES)
         savedStateHandle.remove<Boolean>(KEY_FROM_DRAFT)
+        forgetSavedExport()
         updateImages { emptyList() }
         clearTempFiles()
     }
@@ -526,12 +551,23 @@ class SessionViewModel(
     fun discardProject() {
         val fromDraft = savedStateHandle.get<Boolean>(KEY_FROM_DRAFT) == true
         startNew()
-        if (fromDraft) {
-            viewModelScope.launch {
-                draftRepository.clear()
-                tempFiles.deleteDraftPhotosExcept(emptySet())
-                _draftCount.value = 0
-            }
+        if (fromDraft) clearSavedDraft()
+    }
+
+    /**
+     * **Buat baru** (after the export was saved to Documents): like [startNew], and the saved draft
+     * and its photos are deleted whatever its origin, since the project is finished.
+     */
+    fun startNewAndClearDraft() {
+        startNew()
+        clearSavedDraft()
+    }
+
+    private fun clearSavedDraft() {
+        viewModelScope.launch {
+            draftRepository.clear()
+            tempFiles.deleteDraftPhotosExcept(emptySet())
+            _draftCount.value = 0
         }
     }
 
@@ -628,6 +664,7 @@ class SessionViewModel(
         const val KEY_QUALITY = "session_quality"
         const val KEY_FROM_DRAFT = "session_from_draft"
         const val KEY_VIEW_MODE = "session_view_mode"
+        const val KEY_LAST_SAVED = "session_last_saved_export"
     }
 }
 

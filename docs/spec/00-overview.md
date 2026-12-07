@@ -41,7 +41,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | F17 | Kualitas | Tinggi, Seimbang, Kecil |
 | F18 | Nama file | Otomatis, bisa diubah |
 | F19 | Info hasil | Jumlah halaman & ukuran file asli |
-| F20 | Simpan | SAF |
+| F20 | Simpan | Otomatis ke `Documents/JPG to PDF` lewat MediaStore (API 29+) / file (API 26–28) (D30, T8.11) |
 | F21 | Bagikan | Share sheet |
 | F22 | Ingat pengaturan | DataStore |
 | F23 | Draft (satu proyek tersimpan: gambar, urutan, rotasi, pengaturan) | File JSON di `filesDir/draft/` (D29, T8.2) |
@@ -82,7 +82,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | RecyclerView | Daftar |
 | Coil | Thumbnail |
 | AndroidX ExifInterface | EXIF |
-| AndroidX DocumentFile | Tulis ke folder SAF |
+| AndroidX DocumentFile | Tidak dipakai sejak D30 (lihat Usulan di PROGRESS) |
 | AndroidX DataStore Preferences | Pengaturan |
 | AndroidX CameraX (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`) | Kamera beruntun dalam aplikasi (D27, T8.5) |
 | JUnit, kotlinx-coroutines-test | Unit test |
