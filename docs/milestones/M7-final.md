@@ -4,22 +4,92 @@
 
 ---
 
-## T7.1 — Uji fungsional lengkap
+## T7.1 — Uji fungsional lengkap (checklist perangkat nyata)
 **Baca:** `spec/05-testing.md` §4
 **File:** tidak ada (kecuali perbaikan bug yang ditemukan)
 
 Langkah:
-1. Jalankan seluruh tabel uji fungsional; catat hasil per baris di `PROGRESS.md`.
+1. Centang setiap baris di bawah saat diuji di HP asli. Catat hasilnya di `PROGRESS.md`.
 2. Setiap bug dicatat sebagai task perbaikan terpisah (`T7.1-fixN`) lalu dikerjakan satu per satu, masing-masing dengan build.
-3. **Crop (dari T8.8c):** uji crop pada foto **EXIF 6 dan 8** serta foto **12 MP** dari HP asli (bukan emulator): bingkai tepat di atas foto, hasil di thumbnail Kelola (grid & list), penampil, pratinjau, dan PDF berorientasi dan berproporsi benar, tidak OOM. Uji juga thumbnail mode List, foto tak valid (Snackbar), dan 53 foto.
-4. **Ekspor ke Documents (dari T8.11–T8.12), di perangkat nyata:**
-   - Mode **ZIP**: Buat PDF → file `<nama>.zip` di `Documents/JPG to PDF`, bisa dibuka di Files; nama bentrok mendapat `(2)`.
-   - Mode **folder**: subfolder `Documents/JPG to PDF/<nama>/` berisi `_001.pdf …`; nama folder bentrok; dialog **Hapus file sebelumnya?** menghapus seluruh folder lama saat **Ya**.
-   - **API 26–28** (perangkat atau AVD API 28): izin `WRITE_EXTERNAL_STORAGE` diminta saat Buat PDF; ditolak → pesan, tidak ada file; diterima → file tertulis dengan `File` dan muncul di Files.
-   - Mode satu PDF sudah diuji di emulator API 37 (T8.11–T8.12); ulangi di perangkat nyata.
-   - **Buka lokasi file (dari T8.13):** uji tombol di mode **ZIP** (harus membuka `Documents/JPG to PDF`, tempat ZIP berada); uji juga dengan **pengelola file selain bawaan** (mis. aplikasi Files pihak ketiga). Tanpa aplikasi yang bisa membuka folder → Snackbar berisi path, tidak crash.
+3. Item yang hanya bisa diuji di perangkat tertentu (API 26–28, HP tanpa kamera) boleh ditandai **dilewati** dengan alasan, bukan dianggap lulus.
 
-**Selesai jika:** semua baris uji lulus atau bug-nya tercatat dan diperbaiki.
+**Selesai jika:** semua baris lulus atau bug-nya tercatat dan diperbaiki.
+
+### A. Ekspor ke Documents (T8.11–T8.13)
+- [ ] **Mode satu PDF:** Buat PDF → file `<nama>.pdf` di `Documents/JPG to PDF`, Snackbar berisi path, bisa dibuka di aplikasi Files.
+- [ ] **Mode satu PDF — nama bentrok:** Buat PDF dua kali dengan nama sama → file kedua diberi `(2)`, file pertama tidak tertimpa.
+- [ ] **Mode ZIP:** Buat PDF → `<nama>.zip` di `Documents/JPG to PDF`, bisa dibuka di Files; nama bentrok mendapat `(2)`.
+- [ ] **Mode folder:** subfolder `Documents/JPG to PDF/<nama>/` berisi `_001.pdf …`; nama folder bentrok mendapat akhiran.
+- [ ] **Mode folder — kualitas diganti + Buat PDF:** dialog **Hapus file sebelumnya?** → **Ya** menghapus seluruh folder lama; **Tidak** menyisakan dua folder.
+- [ ] **Mode ZIP — kualitas diganti + Buat PDF:** dialog **Hapus file sebelumnya?** → **Ya** menghapus ZIP lama di Files; **Tidak** menyisakan dua ZIP.
+- [ ] **Dialog Hapus file sebelumnya?** tetap terbuka saat rotasi layar dan setelah proses dimatikan (`am kill` / tutup dari Recents lalu buka lagi).
+- [ ] **Penyimpanan penuh (jika bisa disimulasikan):** pesan error jelas; tidak ada file parsial tertinggal.
+- [ ] **API 26–28** (HP Android 8–9 atau AVD API 28): Buat PDF pertama kali → izin `WRITE_EXTERNAL_STORAGE` diminta.
+- [ ] **API 26–28 — izin ditolak:** muncul pesan, tidak ada file dibuat.
+- [ ] **API 26–28 — izin diterima:** file tertulis dan muncul di Files (mode satu PDF, ZIP, dan folder).
+- [ ] **Buka lokasi file — mode ZIP:** membuka `Documents/JPG to PDF` (tempat ZIP berada).
+- [ ] **Buka lokasi file — mode folder:** membuka subfolder hasil.
+- [ ] **Buka lokasi file — pengelola file selain bawaan** (mis. aplikasi Files pihak ketiga) membuka folder yang benar.
+- [ ] **Buka lokasi file — tanpa aplikasi yang bisa membuka folder:** Snackbar berisi path, tidak crash.
+
+### B. Bagikan (T5.5)
+- [ ] **WhatsApp:** Bagikan satu PDF, folder (banyak PDF), dan ZIP → file terkirim/terlampir dengan benar.
+- [ ] **Google Drive:** Bagikan satu PDF, folder, dan ZIP → file terunggah dan nama benar.
+
+### C. Crop (T8.8a–T8.8c)
+- [ ] **Foto EXIF 6:** bingkai crop tepat di atas foto; hasil benar di thumbnail Kelola (grid & list), penampil, pratinjau Pengaturan, dan PDF (orientasi & proporsi).
+- [ ] **Foto EXIF 8:** sama seperti EXIF 6.
+- [ ] **Foto 12 MP:** crop berhasil, tanpa OOM, hasil di semua tampilan di atas benar.
+- [ ] **Crop + rotasi (90/180/270):** bingkai terpetakan benar setelah diputar.
+- [ ] **Thumbnail mode List** menampilkan foto yang sudah di-crop.
+- [ ] **53 foto:** Kelola tetap responsif; crop dan rotasi pada beberapa foto tidak mengubah foto lain.
+- [ ] **Foto tak valid:** tombol crop memunculkan Snackbar, tidak crash.
+- [ ] **Tombol Up saat mode crop:** keluar dari crop sebagai Batal (crop lama tetap).
+- [ ] **Kedipan crop:** setelah Terapkan / Batal, foto tidak berkedip atau tampil utuh lama (sebelum diuji secara visual).
+
+### D. Editor & penampil (T8.4, T8.8b, T8.8d)
+- [ ] **Process death di editor** (Home → kill → buka lagi): editor kembali di foto yang sama dengan rotasi tetap.
+- [ ] **Hapus foto terakhir dari editor:** kembali ke Kelola dengan jumlah benar.
+- [ ] **Process death di halaman Tambah foto:** kembali ke foto terakhir (bukan halaman tambah).
+- [ ] **Tambah foto — Galeri:** pilih foto nyata dari Galeri → masuk ke akhir daftar, editor pindah ke foto baru.
+- [ ] **Tambah foto — File:** pilih foto nyata dari picker File → masuk ke akhir daftar.
+- [ ] **Tambah foto — Kamera:** jepret → masuk ke akhir daftar (lihat juga bagian E).
+- [ ] **Penampil (T8.4):** geser, hapus di posisi pertama/tengah/terakhir/satu-satunya, Urungkan, rotasi layar, dan process death.
+
+### E. Kamera beruntun (T8.5)
+- [ ] **Beruntun di HP asli:** ≥ 5 jepretan berturut-turut → penanda 1…5, kamera tetap terbuka, urutan benar.
+- [ ] **Orientasi:** foto tidak salah putar saat HP benar-benar diputar (EXIF), tanpa putar manual.
+- [ ] **Izin ditolak sekali:** Snackbar "Izin kamera ditolak…".
+- [ ] **Izin ditolak + "jangan tanya lagi":** Snackbar + tombol **Pengaturan** membuka pengaturan aplikasi (tombol belum pernah diketuk).
+- [ ] **Process death di tengah kamera beruntun:** foto yang sudah diambil tetap ada setelah dibuka lagi.
+- [ ] **Process death saat foto kamera tertunda** (`KEY_PENDING_CAMERA_URI`, dari T6.2): foto tidak hilang.
+- [ ] **Perangkat tanpa kamera** (jika tersedia): pesan, tidak crash.
+
+### F. Draft & dialog tinggalkan proyek (T8.1, T8.2)
+- [ ] **Simpan draft → kill → buka lagi:** tombol "Draft (n foto)" muncul dengan jumlah benar; ketuk → Kelola berisi foto yang sama.
+- [ ] **Process death saat Kelola terbuka dari draft:** Kelola tetap benar setelah dibuka lagi.
+- [ ] **Foto kamera dalam draft:** tetap ada setelah proses dimatikan dan setelah cache dibersihkan.
+- [ ] **Dialog Tinggalkan dan buang proyek? — rotasi:** dialog tetap terbuka saat potret ↔ lanskap (dicoba 3 kali; pada uji sebelumnya dialog sekali tidak muncul — perlu dipastikan tidak terulang).
+- [ ] **Dialog Tinggalkan — process death:** dialog terbuka lagi setelah proses dimatikan saat dialog tampil.
+- [ ] **Dialog Tinggalkan — tiga pilihan:** Ya (hapus) mengosongkan sesi tanpa menghapus draft; Tidak tetap di Kelola; Simpan draft kembali ke Beranda.
+
+### G. Kelola & Pengaturan (T8.3, T8.6, T8.7, T8.9)
+- [ ] **Putar di editor → thumbnail Kelola** (grid & list) dan PDF ikut terputar (tanpa ikon putar di daftar).
+- [ ] **Mode List (T8.3):** 53 gambar, seret untuk mengubah urutan, hapus, dan penanda tidak valid berfungsi; rotasi layar mempertahankan posisi scroll.
+- [ ] **Grid ↔ List bolak-balik:** posisi scroll tidak hilang.
+- [ ] **Pengaturan — teks "Klik foto untuk pratinjau dan edit lanjutan":** terlihat di potret, lanskap, mode gelap; tidak menutupi tombol; tidak tampil saat pratinjau kosong/error.
+- [ ] **Keyboard terbuka** (field margin Kustom): teks hint tidak menutupi kontrol.
+- [ ] **Pengaturan lama (Lanskap + 4 per halaman, tersimpan di perangkat):** berubah ke 1 per halaman tanpa crash; pratinjau benar.
+
+### H. Tampilan, tema & locale (T6.3, T8.10)
+- [ ] **Palet statis API 26–30** (tanpa Dynamic Color), mode terang: Beranda, Kelola, Pengaturan, Ekspor terbaca.
+- [ ] **Palet statis API 26–30**, mode gelap: Beranda, Kelola, Pengaturan, Ekspor terbaca; halaman pratinjau tetap tampil putih.
+- [ ] **Label "Ekspor"** (T8.10): terbaca di terang & gelap.
+- [ ] **Locale lain** (jika tersedia): aplikasi tidak crash di layar Ekspor dan Kelola.
+
+### I. Gagal simpan (T5.3, T5.4)
+- [ ] **Izin penyimpanan / penyedia dicabut saat menyimpan:** pesan gagal muncul, tidak ada file setengah jadi.
+- [ ] **Simpan folder ke penyedia cloud (Drive):** semua file tersimpan dan nama benar.
 
 ---
 
