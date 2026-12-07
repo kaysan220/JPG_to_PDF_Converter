@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.13 (lalu lanjut urutan M8 di bawah), lalu M7.
+**Task berikutnya:** T8.14, lalu M7.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -72,7 +72,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.10 | Ekspor: label "Mode" → "Ekspor" | ✅ |
 | T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ✅ |
 | T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ✅ |
-| T8.13 | Ekspor: tombol "Buka lokasi file" | ⬜ |
+| T8.13 | Ekspor: tombol "Buka lokasi file" | ✅ |
 | T8.14 | Ekspor: hapus tombol "Mulai Baru" | ⬜ |
 | T7.1 | Uji fungsional lengkap | ⬜ |
 | T7.2 | Uji memori & performa | ⬜ |
@@ -80,6 +80,13 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.13 — Ekspor: tombol "Buka lokasi file" — ✅ 2026-12-07
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 405 test, 0 gagal (baru: `FileLocationIntentTest` 3, `ExportViewModelTest` +3).
+- Manual di emulator API 37: mode folder membuka Files di subfolder hasil ✅; mode Satu PDF membuka `Documents/JPG to PDF` ✅; kembali ke aplikasi dan ketuk lagi dari kartu hasil ✅; Files (`documentsui`) dinonaktifkan sementara → Snackbar berisi path utuh, tidak crash ✅ (sudah diaktifkan kembali).
+- **Belum diuji di perangkat:** mode ZIP (folder tujuan sama dengan Satu PDF; uji unit), API 26–28, dan pengelola file selain bawaan.
+- Snackbar fallback dibuat maksimal 6 baris, karena batas bawaan 2 baris memotong path.
+- File diubah: `ui/export/FileLocationIntent.kt` (baru), `ui/export/ExportViewModel.kt`, `ui/export/ExportFragment.kt`, `res/layout/fragment_export.xml`, `res/values/strings.xml`, tes: `FileLocationIntentTest.kt` (baru), `ExportViewModelTest.kt`. Dokumen: `docs/spec/04-ui.md` §3 Ekspor, `docs/PROGRESS.md`.
 
 ### T8.12 — Ekspor: dialog "Hapus file sebelumnya?" — ✅ 2026-12-07
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 399 test, 0 gagal (12 test baru di `ExportViewModelTest`).

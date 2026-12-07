@@ -168,6 +168,8 @@
     <string name="export_error_storage_permission">Izin penyimpanan diperlukan untuk menyimpan PDF ke Documents. Izinkan akses penyimpanan lalu coba lagi.</string>
     <string name="action_new_project">Buat baru</string>
     <string name="action_share">Bagikan</string>
+    <string name="action_open_location">Buka lokasi file</string>
+    <string name="export_open_location_no_app">Tidak ada aplikasi untuk membuka folder. File ada di %1$s</string>
     <string name="export_share_chooser">Bagikan melalui</string>
     <string name="export_share_no_app">Tidak ada aplikasi untuk berbagi file.</string>
     <string name="export_share_failed">File tidak bisa dibagikan. Buat PDF lagi lalu coba lagi.</string>

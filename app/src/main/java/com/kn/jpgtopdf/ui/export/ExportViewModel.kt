@@ -52,7 +52,9 @@ sealed interface ExportPhase {
         val fileCount: Int,
         val totalBytes: Long,
         val filePaths: List<String>,
-        val location: String
+        val location: String,
+        /** Folder created inside `Documents/JPG to PDF` (folder mode), or null. */
+        val subfolder: String? = null
     ) : ExportPhase
 
     data class Failed(val error: ExportError, val detail: String?) : ExportPhase
@@ -95,6 +97,12 @@ sealed interface ExportEvent {
      * all of type [mimeType].
      */
     data class Share(val filePaths: List<String>, val mimeType: String) : ExportEvent
+
+    /**
+     * Open the folder of the saved files: [subfolder] inside `Documents/JPG to PDF`, or that
+     * folder itself. [location] is the path to show if no app can open it.
+     */
+    data class OpenLocation(val subfolder: String?, val location: String) : ExportEvent
 
     /** **Buat baru** cleared the project: go back to Beranda. */
     data object NewProject : ExportEvent
@@ -279,7 +287,8 @@ class ExportViewModel(
                     fileCount = result.cacheFiles.size,
                     totalBytes = result.totalBytes,
                     filePaths = result.cacheFiles,
-                    location = location
+                    location = location,
+                    subfolder = published.subfolder
                 )
             }
             is PublishResult.Failure -> ExportPhase.Failed(published.error, null)
@@ -309,6 +318,12 @@ class ExportViewModel(
             if (session.exportMode.value == ExportMode.SEPARATE_TO_ZIP) SaveExportUseCase.MIME_ZIP
             else SaveExportUseCase.MIME_PDF
         _events.trySend(ExportEvent.Share(saved.filePaths, mimeType))
+    }
+
+    /** **Buka lokasi file**: asks the screen to open the folder the result was saved in. */
+    fun onOpenLocationClicked() {
+        val saved = phase.value as? ExportPhase.Saved ?: return
+        _events.trySend(ExportEvent.OpenLocation(saved.subfolder, saved.location))
     }
 
     /** Drops a finished, failed or cancelled result after an option changed. */

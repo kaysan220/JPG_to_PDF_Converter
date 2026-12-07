@@ -17,6 +17,7 @@ Langkah:
    - Mode **folder**: subfolder `Documents/JPG to PDF/<nama>/` berisi `_001.pdf …`; nama folder bentrok; dialog **Hapus file sebelumnya?** menghapus seluruh folder lama saat **Ya**.
    - **API 26–28** (perangkat atau AVD API 28): izin `WRITE_EXTERNAL_STORAGE` diminta saat Buat PDF; ditolak → pesan, tidak ada file; diterima → file tertulis dengan `File` dan muncul di Files.
    - Mode satu PDF sudah diuji di emulator API 37 (T8.11–T8.12); ulangi di perangkat nyata.
+   - **Buka lokasi file (dari T8.13):** uji tombol di mode **ZIP** (harus membuka `Documents/JPG to PDF`, tempat ZIP berada); uji juga dengan **pengelola file selain bawaan** (mis. aplikasi Files pihak ketiga). Tanpa aplikasi yang bisa membuka folder → Snackbar berisi path, tidak crash.
 
 **Selesai jika:** semua baris uji lulus atau bug-nya tercatat dan diperbaiki.
 

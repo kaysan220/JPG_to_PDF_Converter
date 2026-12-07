@@ -1,6 +1,7 @@
 package com.kn.jpgtopdf.ui.export
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -102,6 +103,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         binding.buttonGenerate.setOnClickListener { onPrimaryClicked() }
         binding.buttonCancel.setOnClickListener { viewModel.onCancelClicked() }
         binding.buttonShare.setOnClickListener { viewModel.onShareClicked() }
+        binding.buttonOpenLocation.setOnClickListener { viewModel.onOpenLocationClicked() }
         binding.buttonStartNew.setOnClickListener { confirmStartNew() }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -151,6 +153,7 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
                 )
             )
             is ExportEvent.Share -> share(event.filePaths, event.mimeType)
+            is ExportEvent.OpenLocation -> openLocation(event.subfolder, event.location)
             ExportEvent.NewProject ->
                 // Beranda is the start destination, so it is always on the back stack.
                 findNavController().popBackStack(R.id.homeFragment, false)
@@ -185,10 +188,25 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try {
             startActivity(Intent.createChooser(send, getString(R.string.export_share_chooser)))
-        } catch (_: android.content.ActivityNotFoundException) {
+        } catch (_: ActivityNotFoundException) {
             showMessage(R.string.export_share_no_app)
         }
     }
+
+    /** Opens the result folder in a file manager; without one, shows the path instead. */
+    private fun openLocation(subfolder: String?, location: String) {
+        try {
+            startActivity(FileLocationIntent.create(subfolder))
+        } catch (_: ActivityNotFoundException) {
+            showLocationPath(location)
+        } catch (_: SecurityException) {
+            // A handler exists but does not let other apps start it.
+            showLocationPath(location)
+        }
+    }
+
+    private fun showLocationPath(location: String) =
+        showMessage(getString(R.string.export_open_location_no_app, location), LOCATION_MAX_LINES)
 
     /** **Mulai Baru** → confirmation → empty the session and go back to Beranda with a clean back stack. */
     private fun confirmStartNew() {
@@ -215,9 +233,10 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
 
-    private fun showMessage(message: String) {
+    private fun showMessage(message: String, maxLines: Int = DEFAULT_MAX_LINES) {
         Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG)
             .setAnchorView(binding.buttonGenerate.takeIf { it.isVisible })
+            .setTextMaxLines(maxLines)
             .show()
     }
 
@@ -355,6 +374,10 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private companion object {
         const val KEY_START_NEW_DIALOG = "start_new_dialog_open"
+
+        const val DEFAULT_MAX_LINES = 2
+        // Enough for the whole path, so it is not cut off.
+        const val LOCATION_MAX_LINES = 6
 
         val MODE_RADIOS = mapOf(
             ExportMode.SINGLE_PDF to R.id.radio_mode_single,

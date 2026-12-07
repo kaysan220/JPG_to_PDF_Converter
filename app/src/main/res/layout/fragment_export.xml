@@ -180,6 +180,14 @@
                         android:text="@string/action_share"
                         app:icon="@drawable/ic_share" />
 
+                    <!-- Opens Documents/JPG to PDF (or the export's subfolder) in a file manager. -->
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/button_open_location"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/action_open_location" />
+
                 </LinearLayout>
 
             </com.google.android.material.card.MaterialCardView>

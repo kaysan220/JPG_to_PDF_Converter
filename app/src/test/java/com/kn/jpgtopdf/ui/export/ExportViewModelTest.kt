@@ -420,6 +420,33 @@ class ExportViewModelTest {
         assertEquals(1, disk.files.size)
     }
 
+    // --- open the file location (T8.13) ---
+
+    @Test
+    fun openLocation_singlePdfPointsAtTheExportFolder() {
+        val events = collectEvents()
+        vm.onGenerateClicked()
+        vm.onOpenLocationClicked()
+        assertEquals(ExportEvent.OpenLocation(null, saved().location), events.last())
+    }
+
+    @Test
+    fun openLocation_folderModePointsAtTheSubfolder() {
+        val events = collectEvents()
+        vm.onModeSelected(ExportMode.SEPARATE_TO_FOLDER)
+        vm.onNameChanged("Laporan")
+        vm.onGenerateClicked()
+        vm.onOpenLocationClicked()
+        assertEquals(ExportEvent.OpenLocation("Laporan", "Documents/JPG to PDF/Laporan/"), events.last())
+    }
+
+    @Test
+    fun openLocation_withoutASavedResultDoesNothing() {
+        val events = collectEvents()
+        vm.onOpenLocationClicked()
+        assertTrue(events.isEmpty())
+    }
+
     // --- delete the previous result (T8.12) ---
 
     /** Saves "Laporan" with Seimbang, then picks Tinggi. */
