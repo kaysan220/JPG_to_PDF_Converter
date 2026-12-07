@@ -74,7 +74,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ✅ |
 | T8.13 | Ekspor: tombol "Buka lokasi file" | ✅ |
 | T8.14 | Ekspor: hapus tombol "Mulai Baru" | ✅ |
-| T7.1 | Uji fungsional lengkap | ⬜ |
+| T7.1 | Uji fungsional lengkap | 🔄 |
 | T7.2 | Uji memori & performa | ⬜ |
 | T7.3 | Release build | ⬜ |
 
