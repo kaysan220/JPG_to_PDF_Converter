@@ -110,7 +110,7 @@ Izin runtime: `CAMERA` (D27), diminta saat kamera dibuka; `uses-feature android.
 ## 9. File sementara (`TempFileManager`)
 | Folder | Isi | Dibersihkan |
 |---|---|---|
-| `cache/camera/` | Foto kamera | Saat gambar dihapus dari sesi, saat Mulai Baru, saat aplikasi dibuka tanpa sesi aktif |
-| `cache/preview/` | 1 PDF pratinjau | Ditimpa setiap pratinjau; dihapus saat Mulai Baru |
-| `cache/export/` | Hasil ekspor | Dikosongkan sebelum ekspor baru & saat Mulai Baru |
+| `cache/camera/` | Foto kamera | Saat gambar dihapus dari sesi, saat Buat baru / buang proyek, saat aplikasi dibuka tanpa sesi aktif |
+| `cache/preview/` | 1 PDF pratinjau | Ditimpa setiap pratinjau; dihapus saat Buat baru / buang proyek |
+| `cache/export/` | Hasil ekspor | Dikosongkan sebelum ekspor baru & saat Buat baru / buang proyek |
 | `filesDir/draft/photos/` | Foto kamera milik draft (disalin dari `cache/camera/` saat **Simpan draft**; URI `…/draft_photos/<nama>` lewat FileProvider) | **Bukan cache**: tidak disentuh pembersihan di atas. Dihapus saat gambarnya dihapus dari sesi, atau saat draft diganti dan foto itu tak dipakai lagi |

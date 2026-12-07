@@ -277,7 +277,7 @@ class SessionViewModel(
                     updateImages { ImageListOps.add(it, items) }
                     addedWhileLoading += items.size
                 } else {
-                    // Started before Mulai Baru: the images do not belong to the new session.
+                    // Started before startNew: the images do not belong to the new session.
                     items.filter { it.isTempFile }.forEach { tempFiles.deleteFile(it.uri) }
                 }
             } finally {
@@ -527,7 +527,7 @@ class SessionViewModel(
     }
 
     /**
-     * **Mulai Baru**: empties the session (images only; settings, export mode and quality stay)
+     * Empties the session (images only; settings, export mode and quality stay)
      * and deletes every temp file (`camera/`, `preview/`, `export/`). Imports still running are
      * dropped when they finish, and a pending undo or camera capture is discarded.
      */

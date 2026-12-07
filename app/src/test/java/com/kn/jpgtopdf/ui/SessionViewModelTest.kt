@@ -500,7 +500,7 @@ class SessionViewModelTest {
         assertEquals(listOf(taken), restored.uris())
     }
 
-    // --- Mulai Baru & temp-file cleanup ---
+    // --- startNew & temp-file cleanup ---
 
     @Test
     fun freshSession_clearsLeftoverTempFiles() = runTest(dispatcher) {
@@ -522,7 +522,7 @@ class SessionViewModelTest {
         assertEquals(0, tempFiles.clearCount)
         assertEquals(setOf(photo), tempFiles.files.keys)
 
-        // Explicit clean-up (Mulai Baru / buang proyek) still works.
+        // Explicit clean-up (Buat baru / buang proyek) still works.
         vm.startNew()
         advanceUntilIdle()
         assertEquals(1, tempFiles.clearCount)

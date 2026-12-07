@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T8.14, lalu M7.
+**Task berikutnya:** T7.1 (M7).
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -17,7 +17,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M4 — Pengaturan & Pratinjau | ✅ |
 | M5 — Ekspor | ✅ |
 | M6 — Penyempurnaan UI | ✅ |
-| M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | 🔄 |
+| M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ✅ |
 | M7 — Pengujian Akhir | ⬜ |
 
 ## Daftar task
@@ -73,13 +73,19 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.11 | Ekspor: simpan otomatis ke Documents/JPG to PDF + "Buat baru" | ✅ |
 | T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ✅ |
 | T8.13 | Ekspor: tombol "Buka lokasi file" | ✅ |
-| T8.14 | Ekspor: hapus tombol "Mulai Baru" | ⬜ |
+| T8.14 | Ekspor: hapus tombol "Mulai Baru" | ✅ |
 | T7.1 | Uji fungsional lengkap | ⬜ |
 | T7.2 | Uji memori & performa | ⬜ |
 | T7.3 | Release build | ⬜ |
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.14 — Ekspor: hapus tombol "Mulai Baru" — ✅ 2026-12-07
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 405 test, 0 gagal.
+- Tombol, dialog konfirmasi, flag `start_new_dialog_open`, dan tiga string dihapus. `startNew()` dipertahankan; **Buat baru** (`startNewAndClearDraft()`) dan buang proyek tetap membersihkan cache lewat fungsi itu.
+- **Uji manual dilakukan pengguna** (belum diuji di sini): ekspor → Buat baru → `cache/` kosong; layar Ekspor di potret/lanskap/gelap.
+- File diubah: `ui/export/ExportFragment.kt`, `res/layout/fragment_export.xml`, `res/values/strings.xml`, `ui/SessionViewModel.kt` dan `SessionViewModelTest.kt` (hanya komentar). Dokumen: `docs/spec/04-ui.md` §3 Ekspor, `docs/spec/03-android-integration.md` §9, `docs/PROGRESS.md`.
 
 ### T8.13 — Ekspor: tombol "Buka lokasi file" — ✅ 2026-12-07
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 405 test, 0 gagal (baru: `FileLocationIntentTest` 3, `ExportViewModelTest` +3).

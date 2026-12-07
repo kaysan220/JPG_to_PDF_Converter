@@ -62,11 +62,6 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     private var isRendering = false
 
-    // The dialog lives with the view; the flag is saved so it reopens after rotation or
-    // process death.
-    private var startNewDialog: AlertDialog? = null
-    private var isStartNewDialogOpen = false
-
     // Shown while the state asks for it, so it comes back after rotation or process death.
     private var deletePreviousDialog: AlertDialog? = null
 
@@ -75,16 +70,6 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) viewModel.onGenerateClicked() else viewModel.onStoragePermissionDenied()
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        isStartNewDialogOpen = savedInstanceState?.getBoolean(KEY_START_NEW_DIALOG) ?: false
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(KEY_START_NEW_DIALOG, isStartNewDialogOpen)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -104,7 +89,6 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
         binding.buttonCancel.setOnClickListener { viewModel.onCancelClicked() }
         binding.buttonShare.setOnClickListener { viewModel.onShareClicked() }
         binding.buttonOpenLocation.setOnClickListener { viewModel.onOpenLocationClicked() }
-        binding.buttonStartNew.setOnClickListener { confirmStartNew() }
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -120,9 +104,6 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
                 }
             }
         }
-
-        // Reopen the confirmation that was showing before a configuration change.
-        if (isStartNewDialogOpen) confirmStartNew()
     }
 
     /**
@@ -208,29 +189,6 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
     private fun showLocationPath(location: String) =
         showMessage(getString(R.string.export_open_location_no_app, location), LOCATION_MAX_LINES)
 
-    /** **Mulai Baru** → confirmation → empty the session and go back to Beranda with a clean back stack. */
-    private fun confirmStartNew() {
-        if (startNewDialog?.isShowing == true) return
-        isStartNewDialogOpen = true
-        startNewDialog = MaterialAlertDialogBuilder(requireContext())
-            .setTitle(R.string.start_new_title)
-            .setMessage(R.string.start_new_message)
-            .setNegativeButton(R.string.action_cancel, null)
-            .setPositiveButton(R.string.action_start_new) { _, _ ->
-                // Options are locked while creating or saving; the button is disabled then too.
-                if (!viewModel.state.value.optionsEnabled) return@setPositiveButton
-                session.startNew()
-                // Beranda is the start destination, so it is always on the back stack.
-                findNavController().popBackStack(R.id.homeFragment, false)
-            }
-            // Any close by the user (buttons, back, outside tap); not the dismiss in onDestroyView.
-            .setOnDismissListener {
-                startNewDialog = null
-                isStartNewDialogOpen = false
-            }
-            .show()
-    }
-
     private fun showMessage(@StringRes message: Int) = showMessage(getString(message))
 
     private fun showMessage(message: String, maxLines: Int = DEFAULT_MAX_LINES) {
@@ -261,7 +219,6 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
             binding.radioGroupMode.children.forEach { it.isEnabled = enabled }
             binding.toggleQuality.children.forEach { it.isEnabled = enabled }
             binding.inputLayoutName.isEnabled = enabled
-            binding.buttonStartNew.isEnabled = enabled
 
             renderPhase(state)
             renderDeletePreviousDialog(state.confirmDeletePrevious)
@@ -361,20 +318,13 @@ class ExportFragment : Fragment(R.layout.fragment_export) {
 
     override fun onDestroyView() {
         super.onDestroyView()
-        // Closed with the view (no window leak); isStartNewDialogOpen is kept so it reopens.
-        startNewDialog?.run {
-            setOnDismissListener(null)
-            dismiss()
-        }
-        startNewDialog = null
+        // Closed with the view (no window leak); the state reopens it.
         deletePreviousDialog?.dismiss()
         deletePreviousDialog = null
         _binding = null
     }
 
     private companion object {
-        const val KEY_START_NEW_DIALOG = "start_new_dialog_open"
-
         const val DEFAULT_MAX_LINES = 2
         // Enough for the whole path, so it is not cut off.
         const val LOCATION_MAX_LINES = 6

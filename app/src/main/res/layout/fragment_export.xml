@@ -206,16 +206,6 @@
                 tools:text="@string/export_cancelled"
                 tools:visibility="visible" />
 
-            <!-- Empties the session (after a confirmation) and returns to Beranda. -->
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/button_start_new"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="@dimen/spacing_large"
-                android:text="@string/action_start_new" />
-
         </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>
