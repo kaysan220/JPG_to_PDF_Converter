@@ -82,7 +82,7 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 | RecyclerView | Daftar |
 | Coil | Thumbnail |
 | AndroidX ExifInterface | EXIF |
-| AndroidX DocumentFile | Tidak dipakai sejak D30 (lihat Usulan di PROGRESS) |
+| AndroidX DocumentFile | Dihapus (D36): tidak dipakai sejak D30 |
 | AndroidX DataStore Preferences | Pengaturan |
 | AndroidX CameraX (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`) | Kamera beruntun dalam aplikasi (D27, T8.5) |
 | JUnit, kotlinx-coroutines-test | Unit test |
