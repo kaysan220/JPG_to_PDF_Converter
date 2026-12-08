@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T7.1 (M7).
+**Task berikutnya:** T7.3 (M7).
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
@@ -75,11 +75,33 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.13 | Ekspor: tombol "Buka lokasi file" | ✅ |
 | T8.14 | Ekspor: hapus tombol "Mulai Baru" | ✅ |
 | T7.1 | Uji fungsional lengkap | ✅ |
-| T7.2 | Uji memori & performa | ⬜ |
+| T7.2 | Uji memori & performa | ✅ |
 | T7.3 | Release build | ⬜ |
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T7.2 — Uji memori & performa — ✅ 2026-12-09
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` (`--rerun-tasks`) ✅ BUILD SUCCESSFUL: 405 test, 0 gagal.
+- Lingkungan: emulator Medium_Phone API 37 (RAM 2 GB, heap 336 MB). 50 JPEG **sintetis** 4000×3000 (12 MP, gradien + noise, ± 3,7 MB/foto, total 178 MB), diimpor lewat picker File. Memori diukur dengan `dumpsys meminfo` (sampel ± 0,3 detik) dan GC paksa sebelum angka "sesudah"; bukan Android Studio Profiler. Responsivitas: ketukan pada judul toolbar tiap sampel + `dumpsys gfxinfo`.
+- Kelola 50 foto: PSS 99–113 MB; scroll 14× bawah/atas: 452 frame, 3,3% janky, p50 17 ms.
+- Ekspor Tinggi, Satu PDF (50 halaman, 71 MB), 5× berturut-turut:
+
+  | Ekspor | Puncak PSS / native / Java (MB) | PSS sesudah, GC (MB) | Janky | p99 |
+  |---|---|---|---|---|
+  | sebelum | — | 111,7 | — | — |
+  | 1 | 186 / 114 / 14 | 115,2 | 0,63% | 24 ms |
+  | 2 | 188 / 114 / 17 | 115,4 | 0,46% | 28 ms |
+  | 3 | 189 / 114 / 20 | 111,5 | 2,10% | 42 ms |
+  | 4 | 189 / 110 / 20 | 111,6 | 0,60% | 26 ms |
+  | 5 | 185 / 110 / 17 | 111,6 | 3,29% | 53 ms |
+
+  PSS setelah ekspor tidak naik (111–115 MB) → **tidak ada leak**. Activities 1, Views 57 tetap. Tiap ekspor ± 9–12 detik.
+- Mode folder (50 PDF di subfolder): puncak PSS 186 MB, sesudah 111,7 MB, janky 0,49%. Mode ZIP (71 MB): puncak 187 MB, sesudah 112,0 MB, janky 0,83%.
+- Logcat: tidak ada `OutOfMemoryError`, ANR, atau crash; 0 baris level E dari proses aplikasi; PID sama sepanjang uji.
+- Catatan: sesi pertama (2026-12-07) terputus karena emulator offline; emulator dijalankan ulang dan semua ekspor diulang di sesi ini. Uji di HP fisik dengan foto kamera asli belum dilakukan.
+- Tidak ada perubahan kode. Sisa uji dihapus (`Pictures/T72`, PDF/folder/ZIP `20261209` di `Documents/JPG to PDF`, skrip `%TEMP%\t72`); PDF uji T7.1 (7 Des) dibiarkan.
+- File diubah: `docs/PROGRESS.md`.
 
 ### T8.14 — Ekspor: hapus tombol "Mulai Baru" — ✅ 2026-12-07
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 405 test, 0 gagal.
