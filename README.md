@@ -78,6 +78,8 @@ docs/                 spesifikasi, milestone, progres, keputusan
 ## Unduh
 
 Link tautan aplikasi (APK Android): <https://bit.ly/JPG_to_PDF_Converter>
+Dikarenakan aplikasi ini belum dirilis di Play Store, maka download dilakukan secara manual dan perlu untuk mengikuti instruksi
+android supaya dapat diinstall dan digunakan sepenuhnya.
 
 ## Saran dan masukan
 
