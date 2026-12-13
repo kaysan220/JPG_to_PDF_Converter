@@ -5,7 +5,7 @@ Aplikasi Android native untuk mengubah satu atau banyak gambar menjadi PDF denga
 **Alur:** Impor → Kelola → Atur & Pratinjau → Ekspor
 
 - Package / Application ID: `com.kn.jpgtopdf`
-- Versi: 1.0.0 (versionCode 1)
+- Versi: 1.1.0 (versionCode 1.1)
 - minSdk 26 (Android 8.0), target/compileSdk 37
 - Bahasa UI: Indonesia
 
@@ -78,8 +78,9 @@ docs/                 spesifikasi, milestone, progres, keputusan
 ## Unduh
 
 Link tautan aplikasi (APK Android): <https://bit.ly/JPG_to_PDF_Converter>
-Dikarenakan aplikasi ini belum dirilis di Play Store, maka download dilakukan secara manual dan perlu untuk mengikuti instruksi
-android supaya dapat diinstall dan digunakan sepenuhnya.
+
+**Dikarenakan aplikasi ini belum dirilis di Play Store, maka download dilakukan secara manual dan perlu untuk mengikuti
+instruksi keamanan android supaya dapat diinstall dan digunakan sepenuhnya.**
 
 ## Saran dan masukan
 
