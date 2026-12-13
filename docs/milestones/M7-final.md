@@ -117,3 +117,17 @@ Langkah:
 4. `versionCode`/`versionName` = 1 / "1.0.0".
 
 **Selesai jika:** release build sukses dan alur lengkap berjalan di APK release.
+
+---
+
+## T7.4 — Dokumentasi
+**Baca:** `spec/00-overview.md`, `spec/01-architecture.md`, `DECISIONS.md`
+**File:** `README.md` (root), `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`
+
+Langkah:
+1. `README.md`: deskripsi, fitur, cara build, struktur proyek.
+2. `docs/ARCHITECTURE.md`: lapisan, alur data, ringkasan keputusan penting dari `DECISIONS.md`.
+3. `docs/USER_GUIDE.md`: panduan pengguna singkat (bahasa Indonesia, sesuai teks UI).
+4. Tidak ada perubahan kode.
+
+**Selesai jika:** ketiga dokumen ada, isinya sesuai kode & spesifikasi terkini, dan build tetap sukses.

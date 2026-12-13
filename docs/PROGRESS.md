@@ -78,9 +78,18 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T7.1 | Uji fungsional lengkap | ✅ |
 | T7.2 | Uji memori & performa | ✅ |
 | T7.3 | Release build | ✅ |
+| T7.4 | Dokumentasi | ✅ |
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T7.4 — Dokumentasi — ✅ 2026-12-13
+- Task baru (diminta pengguna), ditambahkan ke `milestones/M7-final.md`.
+- `README.md` (root): deskripsi, fitur, teknologi, cara build, struktur proyek, peta dokumen.
+- `docs/ARCHITECTURE.md`: lapisan & aturan dependensi, navigasi/state, alur data (impor, pratinjau, ekspor, draft), ringkasan keputusan D05–D40, pengujian.
+- `docs/USER_GUIDE.md`: panduan pengguna (Beranda, Kamera, Kelola, Pengaturan + editor, Ekspor, Draft, tips), teks tombol sesuai `strings.xml`.
+- Tidak ada perubahan kode. Build: `assembleDebug` ✅ BUILD SUCCESSFUL.
+- File diubah: `README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md` (baru), `docs/milestones/M7-final.md`, `docs/PROGRESS.md`.
 
 ### T7.3 — Release build — ✅ 2026-12-13
 - Build: `assembleRelease` ✅ BUILD SUCCESSFUL (APK `app-release-unsigned.apk`, ± 5,3 MB sebelum R8 penuh). `assembleRelease testDebugUnitTest` setelah R8 penuh ✅ BUILD SUCCESSFUL: 407 test, 0 gagal.
