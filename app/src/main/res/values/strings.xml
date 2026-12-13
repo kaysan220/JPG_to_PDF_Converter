@@ -36,6 +36,9 @@
     <string name="camera_capture_failed">Gagal mengambil foto. Coba lagi.</string>
     <string name="camera_shot_count">%1$d foto</string>
     <string name="camera_shutter">Ambil foto</string>
+    <string name="camera_flash_auto">Flash: Otomatis</string>
+    <string name="camera_flash_on">Flash: Nyala</string>
+    <string name="camera_flash_off">Flash: Mati</string>
     <string name="action_done">Selesai</string>
 
     <!-- Manage -->

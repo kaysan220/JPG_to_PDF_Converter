@@ -9,7 +9,7 @@ Keputusan pengguna 2026-12-06: (a) **CameraX**, (b) **crop buatan sendiri**, (c)
 Tanda **⚠ KONFLIK** = revisi bertentangan dengan spesifikasi lama. Pengguna sudah meminta revisinya, jadi spesifikasi lama **diganti**, bukan revisinya ditolak. Task yang bersangkutan wajib memperbarui dokumen yang disebut di "Dokumen".
 
 ## Urutan kerja
-`T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
+`T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14 → T8.15`
 
 Alasan: T8.2 membuat penyimpanan draft yang dibaca T8.1. T8.4 membuat penampil geser yang dipakai ulang T8.8. T8.6 (hapus ikon putar di daftar) harus setelah T8.8 supaya fitur putar tidak hilang di antara keduanya. T8.7 (teks "Klik foto…") setelah T8.8 supaya teksnya tidak menjanjikan fitur yang belum ada. T8.14 terakhir karena "Buat baru" (T8.11) menggantikan fungsi "Mulai Baru".
 
@@ -283,3 +283,19 @@ Langkah:
 
 **Selesai jika:** build sukses; tidak ada tombol/teks "Mulai Baru" di UI; tidak ada kode mati terkait; cache tetap bersih setelah Buat baru.
 **Test:** unit — `SessionViewModelTest.startNew` tetap lulus (membersihkan sesi & file sementara). Manual: ekspor → Buat baru → cek `cache/` kosong; layar Ekspor tanpa Mulai Baru di potret/lanskap/gelap.
+
+---
+
+## T8.15 — Kamera: tombol flash Otomatis/Nyala/Mati (permintaan 2026-12-09)
+**Baca:** `03-integrasi` §2, log T8.5
+**File:** `domain/model/FlashMode.kt` (baru), `ui/SessionViewModel.kt`, `ui/camera/CameraFragment.kt`, `res/layout/fragment_camera.xml`, `res/drawable/ic_flash_{auto,on,off}.xml` (baru), `strings.xml`, `SessionViewModelTest.kt`
+**Dokumen:** `03-integrasi` §2, `DECISIONS.md` D38
+**Prasyarat:** T8.5.
+
+Langkah:
+1. Tombol ikon di layar kamera; setiap ketukan berganti Otomatis → Nyala → Mati → Otomatis, diterapkan lewat `ImageCapture.flashMode`. Awal: Otomatis.
+2. Tombol disembunyikan bila kamera yang dipakai tidak punya flash (`CameraInfo.hasFlashUnit()`) atau kamera tidak bisa dipakai.
+3. Pilihan disimpan di `SavedStateHandle` (bertahan saat rotasi dan process death).
+
+**Selesai jika:** build sukses; ketiga mode berganti dengan ikon yang sesuai; tombol tidak tampil di perangkat tanpa flash; pilihan bertahan setelah rotasi dan process death.
+**Test:** unit — urutan siklus dan pemulihan di `SessionViewModelTest`. Manual (HP): flash menyala/tidak sesuai mode, rotasi, process death, kamera tanpa flash.

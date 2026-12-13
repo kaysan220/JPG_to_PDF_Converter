@@ -5,7 +5,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 **Task berikutnya:** T7.3 (M7).
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
-`T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14`
+`T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14 → T8.15`
 
 ## Ringkasan milestone
 | Milestone | Status |
@@ -74,12 +74,19 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.12 | Ekspor: dialog "Hapus file sebelumnya?" | ✅ |
 | T8.13 | Ekspor: tombol "Buka lokasi file" | ✅ |
 | T8.14 | Ekspor: hapus tombol "Mulai Baru" | ✅ |
+| T8.15 | Kamera: tombol flash Otomatis/Nyala/Mati | ✅ |
 | T7.1 | Uji fungsional lengkap | ✅ |
 | T7.2 | Uji memori & performa | ✅ |
 | T7.3 | Release build | ⬜ |
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T8.15 — Kamera: tombol flash Otomatis/Nyala/Mati — ✅ 2026-12-09
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 407 test, 0 gagal.
+- Tombol ikon di kanan atas layar kamera, siklus Otomatis → Nyala → Mati; awal Otomatis (D38). Tersembunyi bila kamera tanpa flash atau tidak bisa dipakai. Pilihan di `SavedStateHandle`.
+- **Uji manual di HP oleh pengguna:** flash menyala — berhasil (2026-12-13). Belum dilaporkan: rotasi, process death, kamera tanpa flash.
+- File diubah: `domain/model/FlashMode.kt` (baru), `ui/SessionViewModel.kt`, `ui/camera/CameraFragment.kt`, `res/layout/fragment_camera.xml`, `res/drawable/ic_flash_{auto,on,off}.xml` (baru), `res/values/strings.xml`, `SessionViewModelTest.kt`. Dokumen: `milestones/M8-revisi.md`, `spec/03-android-integration.md` §2, `DECISIONS.md` (D38), `PROGRESS.md`.
 
 ### T7.2 — Uji memori & performa — ✅ 2026-12-09
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` (`--rerun-tasks`) ✅ BUILD SUCCESSFUL: 405 test, 0 gagal.

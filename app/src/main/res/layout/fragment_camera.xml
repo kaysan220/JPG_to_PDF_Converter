@@ -14,6 +14,20 @@
         android:layout_height="match_parent"
         app:scaleType="fitCenter" />
 
+    <!-- Shown only when the camera has a flash; the icon and description follow the mode. -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/button_flash"
+        style="?attr/materialIconButtonFilledStyle"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="16dp"
+        android:contentDescription="@string/camera_flash_auto"
+        android:visibility="gone"
+        app:backgroundTint="#80000000"
+        app:icon="@drawable/ic_flash_auto"
+        app:iconTint="@android:color/white" />
+
     <FrameLayout
         android:id="@+id/layout_controls"
         android:layout_width="match_parent"

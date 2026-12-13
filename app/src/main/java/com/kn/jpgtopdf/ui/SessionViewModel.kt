@@ -8,6 +8,7 @@ import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.Draft
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
+import com.kn.jpgtopdf.domain.model.FlashMode
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.ImageListOps
 import com.kn.jpgtopdf.domain.model.LayoutPreset
@@ -156,6 +157,21 @@ class SessionViewModel(
      * survives rotation and process death.
      */
     val cameraShotCount: StateFlow<Int> = _cameraShotCount.asStateFlow()
+
+    private val _flashMode = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_FLASH_MODE)?.let { name -> FlashMode.entries.firstOrNull { it.name == name } }
+            ?: FlashMode.AUTO
+    )
+
+    /** Flash setting of the camera screen; survives rotation and process death. */
+    val flashMode: StateFlow<FlashMode> = _flashMode.asStateFlow()
+
+    /** The flash button: Otomatis → Nyala → Mati → Otomatis. */
+    fun cycleFlashMode() {
+        val next = _flashMode.value.next()
+        _flashMode.value = next
+        savedStateHandle[KEY_FLASH_MODE] = next.name
+    }
 
     // Captured photos join the session one at a time, in the order they were taken.
     private val captureMutex = Mutex()
@@ -659,6 +675,7 @@ class SessionViewModel(
         const val KEY_IMAGES = "session_images"
         const val KEY_PENDING_CAPTURES = "pending_camera_captures"
         const val KEY_CAMERA_SHOTS = "camera_shot_count"
+        const val KEY_FLASH_MODE = "camera_flash_mode"
         const val KEY_SETTINGS = "session_settings"
         const val KEY_EXPORT_MODE = "session_export_mode"
         const val KEY_QUALITY = "session_quality"

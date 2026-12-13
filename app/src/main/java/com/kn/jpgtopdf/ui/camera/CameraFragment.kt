@@ -24,6 +24,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentCameraBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
+import com.kn.jpgtopdf.domain.model.FlashMode
 import com.kn.jpgtopdf.ui.ImageSourceLauncher
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.Dispatchers
@@ -37,7 +38,8 @@ import java.io.OutputStream
  * the session right away ([SessionViewModel.addCapturedPhoto]); the camera stays open and the
  * counter goes up. **Selesai** or Back returns to the screen that opened it.
  *
- * The photo count lives in the ViewModel (rotation, process death). Orientation: the capture's
+ * The photo count and flash mode live in the ViewModel (rotation, process death). The flash button
+ * is shown only if the bound camera has a flash. Orientation: the capture's
  * target rotation follows the device, so CameraX writes the right EXIF orientation even when the
  * screen does not rotate.
  */
@@ -51,6 +53,7 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
     private var imageCapture: ImageCapture? = null
     private var isCameraBound = false
     private var isCapturing = false
+    private var hasFlash = false
 
     private var orientationListener: OrientationEventListener? = null
 
@@ -65,8 +68,10 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         _binding = FragmentCameraBinding.bind(view)
         isCameraBound = false
         isCapturing = false
+        hasFlash = false
         imageCapture = null
 
+        binding.buttonFlash.setOnClickListener { session.cycleFlashMode() }
         binding.buttonShutter.setOnClickListener { takePhoto() }
         binding.buttonDone.setOnClickListener { findNavController().popBackStack() }
         binding.buttonMessageAction.setOnClickListener { ImageSourceLauncher.openAppSettings(this) }
@@ -91,6 +96,7 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
                         binding.textCount.text = getString(R.string.camera_shot_count, count)
                     }
                 }
+                launch { session.flashMode.collect(::showFlashMode) }
             }
         }
     }
@@ -124,10 +130,12 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
             val capture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
                 .setTargetRotation(rotation)
+                .setFlashMode(captureFlashMode(session.flashMode.value))
                 .build()
             provider.unbindAll()
             // Unbound automatically when the view is destroyed.
-            provider.bindToLifecycle(viewLifecycleOwner, selector, preview, capture)
+            val camera = provider.bindToLifecycle(viewLifecycleOwner, selector, preview, capture)
+            hasFlash = camera.cameraInfo.hasFlashUnit()
             imageCapture = capture
             isCameraBound = true
             showControls()
@@ -202,8 +210,20 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         _binding?.buttonShutter?.isEnabled = !capturing && imageCapture != null
     }
 
+    private fun showFlashMode(mode: FlashMode) {
+        imageCapture?.flashMode = captureFlashMode(mode)
+        val (icon, description) = when (mode) {
+            FlashMode.AUTO -> R.drawable.ic_flash_auto to R.string.camera_flash_auto
+            FlashMode.ON -> R.drawable.ic_flash_on to R.string.camera_flash_on
+            FlashMode.OFF -> R.drawable.ic_flash_off to R.string.camera_flash_off
+        }
+        binding.buttonFlash.setIconResource(icon)
+        binding.buttonFlash.contentDescription = getString(description)
+    }
+
     private fun showControls() {
         binding.layoutMessage.isVisible = false
+        binding.buttonFlash.isVisible = hasFlash
         binding.layoutControls.isVisible = true
         binding.buttonShutter.isEnabled = !isCapturing
     }
@@ -213,6 +233,7 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
         val b = _binding ?: return
         b.textMessage.setText(message)
         b.buttonMessageAction.isVisible = offerSettings
+        b.buttonFlash.isVisible = false
         b.layoutMessage.isVisible = true
         b.layoutControls.isVisible = true
         b.buttonShutter.isEnabled = false
@@ -232,6 +253,12 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
     }
 
     private companion object {
+        fun captureFlashMode(mode: FlashMode): Int = when (mode) {
+            FlashMode.AUTO -> ImageCapture.FLASH_MODE_AUTO
+            FlashMode.ON -> ImageCapture.FLASH_MODE_ON
+            FlashMode.OFF -> ImageCapture.FLASH_MODE_OFF
+        }
+
         /** Device orientation in degrees → the `Surface` rotation CameraX expects. */
         fun surfaceRotation(degrees: Int): Int = when (degrees) {
             in 45 until 135 -> Surface.ROTATION_270

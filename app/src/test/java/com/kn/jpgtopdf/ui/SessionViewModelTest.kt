@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.kn.jpgtopdf.domain.model.Draft
 import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
+import com.kn.jpgtopdf.domain.model.FlashMode
 import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.ImageItem
 import com.kn.jpgtopdf.domain.model.LayoutPreset
@@ -458,6 +459,33 @@ class SessionViewModelTest {
         advanceUntilIdle()
         assertTrue(vm.state.value.images.isEmpty())
         assertFalse(stray in tempFiles.files)
+    }
+
+    @Test
+    fun flashMode_startsAuto_andCyclesAutoOnOff() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        assertEquals(FlashMode.AUTO, vm.flashMode.value)
+
+        val seen = (1..3).map {
+            vm.cycleFlashMode()
+            vm.flashMode.value
+        }
+        assertEquals(listOf(FlashMode.ON, FlashMode.OFF, FlashMode.AUTO), seen)
+    }
+
+    @Test
+    fun flashMode_survivesRecreation_andNewCameraVisit() = runTest(dispatcher) {
+        val handle = SavedStateHandle()
+        val first = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        first.cycleFlashMode()
+        first.cycleFlashMode()
+
+        val restored = SessionViewModel(handle, useCase, tempFiles, settingsRepo)
+        advanceUntilIdle()
+        assertEquals(FlashMode.OFF, restored.flashMode.value)
+        restored.startCameraVisit()
+        assertEquals(FlashMode.OFF, restored.flashMode.value)
     }
 
     @Test

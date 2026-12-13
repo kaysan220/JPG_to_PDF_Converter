@@ -17,6 +17,7 @@ Layar dalam aplikasi `ui/camera/CameraFragment` (`PreviewView` + `ImageCapture`,
 4. Orientasi: `targetRotation` mengikuti perangkat (`OrientationEventListener`), CameraX menulis tag EXIF orientasi; rotasi EXIF dibaca seperti gambar lain.
 5. Jumlah foto kunjungan ini (`cameraShotCount`) di `SavedStateHandle`. Jepretan yang terpotong process death (masih *pending*) dihapus saat ViewModel dipulihkan.
 6. Izin hilang saat layar dibuka lagi (mis. dicabut) atau kamera gagal dibuka → pesan di layar (tidak crash), plus tombol buka pengaturan untuk izin.
+7. Flash (D38, T8.15): tombol ikon bersiklus Otomatis → Nyala → Mati (`ImageCapture.flashMode`), awal Otomatis; tersembunyi bila `CameraInfo.hasFlashUnit()` false. Pilihan di `SavedStateHandle`.
 
 ## 3. Kelola gambar
 - `RecyclerView` + `ListAdapter` + `DiffUtil` (berdasarkan `id`) + `ItemTouchHelper`.
