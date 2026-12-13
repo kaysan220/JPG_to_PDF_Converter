@@ -7,11 +7,21 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.RequiresApi
+import com.kn.jpgtopdf.domain.model.PublicPathFormatter
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+
+/**
+ * True if the canonical path [candidate] is the canonical path [root] or lies inside it (T9.3).
+ * Pure string check, so it can be unit-tested on the JVM. Android canonical paths always use `/`.
+ */
+internal fun isWithinDirectory(root: String, candidate: String): Boolean {
+    val prefix = if (root.endsWith('/')) root else "$root/"
+    return candidate == root || candidate.startsWith(prefix)
+}
 
 /**
  * Writes export files into the public `Documents/JPG to PDF` folder (spec 03 §6, D30).
@@ -145,8 +155,14 @@ class DocumentSaver(private val context: Context) {
 
     private fun createFile(relativeDir: String, displayName: String): Target? {
         val dir = File(storageRoot, relativeDir)
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create $relativeDir")
         val file = File(dir, displayName)
+        // Checked before anything is created. This path is built by hand, so a folder or file
+        // name such as ".." would otherwise land outside Documents/JPG to PDF (T9.3).
+        val exportRoot = File(storageRoot, PublicPathFormatter.RELATIVE_ROOT).canonicalPath
+        if (!isWithinDirectory(exportRoot, dir.canonicalPath) || !isWithinDirectory(exportRoot, file.canonicalPath)) {
+            throw IOException("Path outside the export folder: $relativeDir$displayName")
+        }
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create $relativeDir")
         return if (file.createNewFile()) Target(Uri.fromFile(file), displayName) else null
     }
 

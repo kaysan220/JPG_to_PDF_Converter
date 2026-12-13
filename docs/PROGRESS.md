@@ -19,7 +19,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M6 — Penyempurnaan UI | ✅ |
 | M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ✅ |
 | M7 — Pengujian Akhir | ✅ |
-| M9 — Security Hardening (`milestones/M9-security.md`) | 🔄 T9.1–T9.2 ✅; T9.4 ✅; T9.3 ⬜ (belum di-commit); T9.5 ⬜ |
+| M9 — Security Hardening (`milestones/M9-security.md`) | 🔄 T9.1–T9.4 ✅; T9.5 ⬜ |
 
 ## Daftar task
 | Task | Judul | Status |
@@ -82,7 +82,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T7.4 | Dokumentasi | ✅ |
 | T9.1 | Draft tidak ikut backup & transfer perangkat | ✅ |
 | T9.2 | Lepas izin URI permanen | ✅ |
-| T9.3 | Validasi nama folder & canonical path | ⬜ |
+| T9.3 | Validasi nama folder & canonical path | ✅ |
 | T9.4 | Batas input gambar | ✅ |
 | T9.5 | Update Gradle Wrapper | ⬜ |
 
@@ -113,6 +113,21 @@ Tambahkan entri baru di paling atas.
 - Catatan: pesan batas hilang bila layar dirotasi saat tampil dan tidak diulang (pola yang sama dengan pesan pemulihan T6.2). Usulan di bawah.
 - Catatan: draft hanya menyimpan gambar valid, jadi tidak pernah melebihi batas. Bila batas diturunkan kelak, sesi yang sudah berisi lebih banyak tetap utuh; hanya penambahan baru yang ditolak.
 - File diubah: baru `domain/model/ImageLimits.kt`, `ui/InvalidImageText.kt`, `test/.../domain/model/ImageLimitsTest.kt`; ubah `data/image/ImageMetadataReader.kt`, `ui/SessionViewModel.kt`, `ui/manage/ImageAdapter.kt`, `ui/manage/ManageFragment.kt`, `ui/viewer/ViewerPageAdapter.kt`, `ui/viewer/ImageViewerFragment.kt`, `ui/camera/CameraFragment.kt`, `res/values/strings.xml`, `test/.../ui/SessionViewModelTest.kt`. Dokumen: `docs/DECISIONS.md` (D43), `docs/spec/00-overview.md` §3, `docs/spec/03-android-integration.md` §1 (di luar daftar: aturan validasi berubah), `docs/spec/04-ui.md` §3 Kelola, `docs/PROGRESS.md`. `milestones/M9-security.md` tidak diubah.
+
+### T9.3 — Validasi nama folder & canonical path — ✅ 2026-12-13
+- Masalah: `GenerateFileNameUseCase.sanitize()` membuang karakter terlarang tetapi menerima nama yang hanya titik. Nama folder ekspor `..` (mode folder) menjadi `Documents/JPG to PDF/../`. Di API 26–28, `DocumentSaver.createFile` membangun path sendiri dengan `File(storageRoot, …)`, sehingga bisa menulis di luar `Documents/JPG to PDF/`.
+- Perubahan:
+  - `GenerateFileNameUseCase.sanitize()`: setelah karakter terlarang dan `.pdf` dibuang, titik dan spasi di **awal dan akhir** nama dibuang (`Laporan.` → `Laporan`, `.nama` → `nama`). Hasil kosong atau hanya titik (`.`, `..`, `...`, `..pdf`) → `defaultBaseName`. Titik di tengah tetap (`Laporan 1.2`). Urutan: titik di ujung akhir dibuang dulu, baru `.pdf`, agar `nama.pdf.` tetap jadi `nama`.
+  - `DocumentSaver.createFile` (API 26–28): sebelum `mkdirs`/`createNewFile`, canonical path folder dan berkas dibandingkan dengan canonical `storageRoot/Documents/JPG to PDF` lewat fungsi murni `isWithinDirectory` (top-level, `internal`). Di luar → `IOException`, yang sudah ditangani sebagai `WRITE_FAILED`. Jalur MediaStore (API 29+) tidak diubah.
+- Keputusan kecil (tidak masuk D-log, menunggu persetujuan): titik di **awal** nama ikut dibuang, karena nama berawalan titik menjadi berkas/folder tersembunyi di Android. Bila pengguna hanya ingin titik di akhir, cukup ubah `isEdge`/`trim` di `sanitize()`.
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 435 test, 0 gagal, 0 dilewati (425 dari T9.2 + 10 baru: `GenerateFileNameUseCaseTest` +5 (titik saja, titik + `.pdf`, titik di sekitar nama, titik di tengah, invarian "tidak pernah hanya titik"), `DocumentSaverPathTest` 5 baru (root, anak & cucu, induk/saudara, folder berawalan sama, prefiks teks)).
+- **Uji manual di emulator** (Medium_Phone_API_37.0, API 37 → jalur MediaStore; 3 JPEG uji dari Downloads lewat picker File, 1 gambar per ekspor):
+  1. Mode folder, nama `..`, Buat PDF → `Documents/JPG to PDF/JPG to PDF-20261213-200526/JPG to PDF-20261213-200526_001.pdf` (4,3 kB, `%PDF-1.4`). Nama default dipakai; tidak ada entri `.`/`..`, tidak ada berkas di `Documents/`. ✅
+  2. Mode Satu PDF, nama `Laporan 1.2` → `Documents/JPG to PDF/Laporan 1.2.pdf` (4,3 kB, `%PDF-1.4`); titik tetap, tidak digandakan. ✅
+  - `logcat` tanpa error dari aplikasi. Berkas uji dan folder uji dihapus; emulator yang saya jalankan dimatikan.
+- **Tidak diuji:** cabang `File` (API 26–28) di `DocumentSaver.createFile`. Tidak ada AVD API 26–28 di mesin ini, dan di API 37 `isQ` selalu benar, jadi cabang itu tidak tercapai. Penjaga canonical hanya tercakup oleh unit test fungsi murninya. Perlu uji di perangkat API 26–28 (mis. HP lama) dengan nama `..`.
+- Catatan: `delete`, `deleteFolderIfEmpty`, `hasFile`, dan `hasEntries` pada API 26–28 juga membentuk path dari nama, tanpa penjaga canonical. Lihat Usulan.
+- File diubah: `domain/usecase/GenerateFileNameUseCase.kt`, `data/storage/DocumentSaver.kt`, test: `GenerateFileNameUseCaseTest.kt`, `data/storage/DocumentSaverPathTest.kt` (baru). Dokumen: `docs/spec/02-pdf-spec.md` §8, `docs/PROGRESS.md`. `DECISIONS.md` dan `milestones/M9-security.md` tidak diubah.
 
 ### T9.2 — Lepas izin URI permanen — ✅ 2026-12-13
 - Masalah: `ImageSourceLauncher` memanggil `takePersistableUriPermission` untuk gambar Galeri/File, tetapi tidak ada `releasePersistableUriPermission`. Android membatasi izin permanen per aplikasi; error pemanggilan berikutnya ditelan. Terbukti nyata: emulator uji sudah menyimpan puluhan izin sisa dari sesi-sesi lama (`T72/*`, `l.png`, dst.).
@@ -1084,6 +1099,7 @@ Tambahkan entri baru di paling atas.
 
 ## Usulan (belum disetujui)
 
+- **Penjaga canonical path untuk sisa jalur API 26–28 (dari T9.3):** `DocumentSaver.hasFile`, `hasEntries`, `delete`, dan `deleteFolderIfEmpty` juga membentuk path dari `relativeDir` + nama tanpa pemeriksaan canonical. Hari ini aman karena nama sudah dibersihkan `sanitize()` (T9.3) dan `relativeDir` hanya dibentuk dari nama itu. Usul: pakai `isWithinDirectory` yang sama di keempat fungsi itu, supaya `delete` tidak bisa menghapus berkas di luar folder ekspor bila suatu saat ada jalur baru yang memberi nama mentah. Belum dikerjakan: di luar lingkup T9.3.
 - ✅ **Hapus dependency `androidx.documentfile` (dari T8.11)** — dihapus 2026-12-07, disetujui pengguna (D36). Tidak dipakai sejak D30 (`DocumentSaver` memakai MediaStore/File).
 - ✅ **Diperbaiki 2026-12-06 (opsi pembersihan hanya saat proses baru, lihat log "Fix: cache dibersihkan hanya saat proses baru").** **Instance MainActivity ganda membersihkan cache (dari T8.5):** intent eksplisit tanpa kategori launcher (mis. `am start -n`, shortcut pihak ketiga) bisa membuat MainActivity kedua; ViewModel sesi barunya menganggap "aplikasi dibuka tanpa sesi" dan memanggil `clearAll()`, menghapus foto kamera milik instance lain. Usul: `android:launchMode="singleTask"` pada MainActivity, atau membersihkan cache hanya saat proses baru dimulai (di `Application`), bukan per ViewModel.
 - ✅ **Dialog Mulai Baru tahan rotasi (dari T5.6)** — diputuskan pengguna 2026-12-06: dimasukkan ke **T6.2**; dikerjakan 2026-12-06 di T6.2 (juga pulih setelah process death). Dialog konfirmasi Mulai Baru di `ExportFragment` (`AlertDialog` biasa) hilang saat rotasi/recreate dan harus tetap terbuka setelahnya (mis. simpan flag di `onSaveInstanceState` lalu buka lagi, seperti viewer, atau `DialogFragment`). Dialog lihat gambar di `ManageFragment` **sudah** tahan rotasi (`viewerImageId` disimpan di `onSaveInstanceState` dan dibuka lagi), jadi tidak perlu diubah.

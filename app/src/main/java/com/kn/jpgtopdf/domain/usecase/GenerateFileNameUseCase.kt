@@ -13,16 +13,22 @@ class GenerateFileNameUseCase {
 
     /**
      * Cleans a user-typed base name: removes forbidden and control characters, trims, drops a
-     * trailing `.pdf`, limits to [MAX_BASE_LENGTH]. If nothing is left, returns [defaultBaseName].
+     * trailing `.pdf`, removes dots and spaces at both ends (so `..` cannot become a folder name
+     * that points outside `Documents/JPG to PDF`), limits to [MAX_BASE_LENGTH]. If nothing is left
+     * (empty, or only dots such as `.` or `..`), returns [defaultBaseName].
      */
     fun sanitize(input: String, time: LocalDateTime): String {
-        var name = input.filterNot { it in FORBIDDEN || it.isISOControl() }.trim()
+        // Trailing edge first, so that `..pdf` still ends in `.pdf` and `nama.pdf.` loses its dot.
+        var name = input.filterNot { it in FORBIDDEN || it.isISOControl() }.trimEnd(::isEdge)
         if (name.endsWith(".pdf", ignoreCase = true)) {
-            name = name.dropLast(".pdf".length).trim()
+            name = name.dropLast(".pdf".length).trimEnd(::isEdge)
         }
-        name = name.take(MAX_BASE_LENGTH).trim()
+        name = name.take(MAX_BASE_LENGTH).trim(::isEdge)
         return name.ifEmpty { defaultBaseName(time) }
     }
+
+    /** Whitespace and dots. Dots at the start would make a hidden file or folder. */
+    private fun isEdge(c: Char): Boolean = c.isWhitespace() || c == '.'
 
     /**
      * PDF file names for [count] images. SINGLE_PDF → one name; separate modes → one numbered

@@ -110,8 +110,10 @@ Nama dasar: `JPG to PDF-<yyyyMMdd>-<HHmmss>`, memakai waktu saat **Buat PDF** di
 Aturan:
 - Nama dasar boleh diubah pengguna; ekstensi ditambahkan otomatis (jika pengguna mengetik `.pdf`, tidak digandakan).
 - Hapus karakter `/ \ : * ? " < > |` dan karakter kontrol; trim spasi.
-- Nama kosong setelah dibersihkan → kembali ke nama otomatis.
+- Titik dan spasi di awal dan akhir nama dibuang (T9.3); titik di tengah nama tetap (`Laporan 1.2`). Ekstensi `.pdf` di akhir dibuang sebelum itu (`nama.pdf.` → `nama`).
+- Nama kosong setelah dibersihkan, atau hanya titik (`.`, `..`, `...`) → kembali ke nama otomatis. Nama dasar tidak pernah `.` atau `..`, jadi nama folder ekspor tidak bisa keluar dari `Documents/JPG to PDF`.
 - Panjang maksimum nama dasar 100 karakter.
+- Penjaga canonical path (T9.3, API 26–28 saja, jalur `File`): folder dan berkas tujuan, setelah canonical, harus berada di dalam `Documents/JPG to PDF`. Jika tidak, penulisan gagal (`WRITE_FAILED`) sebelum folder atau berkas dibuat. Jalur MediaStore (API 29+) tidak memakai path file, jadi tidak diperiksa.
 - Nomor urut minimal 3 digit; melebar otomatis jika ≥ 1000 gambar (`_0001`).
 - Konflik nama di lokasi tujuan diserahkan ke document provider.
 - Untuk testabilitas, waktu disuntikkan (parameter `Clock`/`LocalDateTime`), bukan dibaca langsung di dalam fungsi.

@@ -103,6 +103,50 @@ class GenerateFileNameUseCaseTest {
         assertEquals("日本語", useCase.sanitize("日本語", time))
     }
 
+    // --- sanitize: dot-only names (T9.3, path traversal) ---
+
+    @Test
+    fun sanitize_dotOnlyNamesFallBackToAutoName() {
+        assertEquals(auto, useCase.sanitize(".", time))
+        assertEquals(auto, useCase.sanitize("..", time))
+        assertEquals(auto, useCase.sanitize("...", time))
+        assertEquals(auto, useCase.sanitize(" .. ", time))
+        assertEquals(auto, useCase.sanitize(". . .", time))
+    }
+
+    @Test
+    fun sanitize_dotsThenPdfFallBackToAutoName() {
+        assertEquals(auto, useCase.sanitize("..pdf", time))
+        assertEquals(auto, useCase.sanitize("...pdf", time))
+        assertEquals(auto, useCase.sanitize(". .pdf", time))
+    }
+
+    @Test
+    fun sanitize_dotsAroundNameAreRemoved() {
+        assertEquals("Laporan", useCase.sanitize("Laporan.", time))
+        assertEquals("Laporan", useCase.sanitize("Laporan...", time))
+        assertEquals("nama", useCase.sanitize("nama.pdf.", time))
+        assertEquals("nama", useCase.sanitize(".nama", time))
+        assertEquals("nama", useCase.sanitize("..nama..", time))
+    }
+
+    @Test
+    fun sanitize_dotsInsideNameKept() {
+        assertEquals("a..b", useCase.sanitize("a..b", time))
+        assertEquals("Laporan 1.2", useCase.sanitize("Laporan 1.2", time))
+        assertEquals("Laporan 1.2", useCase.sanitize("Laporan 1.2.pdf", time))
+    }
+
+    @Test
+    fun sanitize_dotOnlyResultIsNeverAFolderName() {
+        // Whatever the input, a folder name built from the result cannot be "." or "..".
+        for (input in listOf(".", "..", "...", " .. ", "..pdf", ". .", "\t..\n")) {
+            val result = useCase.sanitize(input, time)
+            assertFalse("input=\"$input\" gave \"$result\"", result.isEmpty())
+            assertFalse("input=\"$input\" gave \"$result\"", result.all { it == '.' })
+        }
+    }
+
     // --- fileNames ---
 
     @Test
