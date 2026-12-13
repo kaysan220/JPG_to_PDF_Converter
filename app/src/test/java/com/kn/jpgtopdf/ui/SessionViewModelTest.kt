@@ -7,6 +7,7 @@ import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.FlashMode
 import com.kn.jpgtopdf.domain.model.CropRect
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.ImageLimits
 import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
 import com.kn.jpgtopdf.domain.model.Margins
@@ -50,9 +51,12 @@ class SessionViewModelTest {
     private class FakeImageRepository : ImageRepository {
         var gate = CompletableDeferred(Unit)
 
+        /** URIs whose metadata says the image is invalid (e.g. over an image limit). */
+        var invalid = emptySet<String>()
+
         override suspend fun loadMetadata(uris: List<String>, isTemp: Boolean): List<ImageItem> {
             gate.await()
-            return uris.map { sampleItem(id = "", uri = it).copy(isTempFile = isTemp) }
+            return uris.map { sampleItem(id = "", uri = it).copy(isTempFile = isTemp, isValid = it !in invalid) }
         }
 
         var unreadable = emptySet<String>()
@@ -638,6 +642,134 @@ class SessionViewModelTest {
         vm.prepareCapture() // Waits for the cleanup that startNew started.
         advanceUntilIdle()
         assertEquals(1, tempFiles.files.size)
+    }
+
+    // --- Image limits (D43) ---
+
+    private fun imageUris(count: Int) = List(count) { "content://x/img$it" }
+
+    @Test
+    fun addImages_exactlyAtLimit_isAccepted_withoutNotice() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        val events = collectEvents(vm)
+        vm.addImages(imageUris(ImageLimits.MAX_IMAGES), isTemp = false)
+        advanceUntilIdle()
+        assertEquals(ImageLimits.MAX_IMAGES, vm.state.value.images.size)
+        assertFalse(vm.imageLimitNotice.value)
+        assertEquals(listOf(SessionEvent.ImportFinished(ImageLimits.MAX_IMAGES)), events)
+    }
+
+    @Test
+    fun addImages_overLimit_addsFirstUpToLimit_dropsRest_andRaisesNotice() = runTest(dispatcher) {
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        val events = collectEvents(vm)
+        val batch = imageUris(ImageLimits.MAX_IMAGES + 3)
+        vm.addImages(batch, isTemp = false)
+        advanceUntilIdle()
+        assertEquals(batch.take(ImageLimits.MAX_IMAGES), vm.uris())
+        assertTrue(vm.imageLimitNotice.value)
+        assertEquals(listOf(SessionEvent.ImportFinished(ImageLimits.MAX_IMAGES)), events)
+    }
+
+    @Test
+    fun addImages_atLimit_dropsWholeBatch_andStillEmitsImportFinished() = runTest(dispatcher) {
+        val vm = vmWithImages(*imageUris(ImageLimits.MAX_IMAGES).toTypedArray())
+        val events = collectEvents(vm)
+        events.clear() // Drop the buffered ImportFinished of the first batch.
+        vm.addImages(listOf("content://x/extra"), isTemp = false)
+        advanceUntilIdle()
+        assertEquals(imageUris(ImageLimits.MAX_IMAGES), vm.uris())
+        assertTrue(vm.imageLimitNotice.value)
+        // Home opens Kelola on this event, and Kelola shows the notice.
+        assertEquals(listOf(SessionEvent.ImportFinished(0)), events)
+    }
+
+    @Test
+    fun addImages_mixedValidAndInvalid_withinLimit_areAllAdded_withoutNotice() = runTest(dispatcher) {
+        repository.invalid = setOf("content://x/broken")
+        val vm = SessionViewModel(SavedStateHandle(), useCase, tempFiles, settingsRepo)
+        vm.addImages(listOf("content://x/ok1", "content://x/broken", "content://x/ok2"), isTemp = false)
+        advanceUntilIdle()
+        assertEquals(listOf("content://x/ok1", "content://x/broken", "content://x/ok2"), vm.uris())
+        assertEquals(listOf(true, false, true), vm.state.value.images.map { it.isValid })
+        assertFalse(vm.imageLimitNotice.value)
+    }
+
+    @Test
+    fun addImages_invalidImagesCountAgainstLimit_andStayInTheList() = runTest(dispatcher) {
+        repository.invalid = setOf("content://x/broken")
+        val vm = vmWithImages(*imageUris(ImageLimits.MAX_IMAGES - 2).toTypedArray())
+        vm.addImages(listOf("content://x/ok", "content://x/broken", "content://x/dropped"), isTemp = false)
+        advanceUntilIdle()
+        val tail = vm.state.value.images.takeLast(2)
+        assertEquals(ImageLimits.MAX_IMAGES, vm.state.value.images.size)
+        assertEquals(listOf("content://x/ok", "content://x/broken"), tail.map { it.uri })
+        assertEquals(listOf(true, false), tail.map { it.isValid })
+        assertTrue(vm.imageLimitNotice.value)
+    }
+
+    @Test
+    fun addImages_overLimit_deletesRejectedCameraFiles_andKeepsAcceptedOnes() = runTest(dispatcher) {
+        val vm = vmWithImages(*imageUris(ImageLimits.MAX_IMAGES - 1).toTypedArray())
+        val kept = "content://x/cache/a.jpg"
+        val dropped = "content://x/cache/b.jpg"
+        tempFiles.files[kept] = 1_000L
+        tempFiles.files[dropped] = 1_000L
+        vm.addImages(listOf(kept, dropped), isTemp = true)
+        advanceUntilIdle()
+        assertEquals(ImageLimits.MAX_IMAGES, vm.state.value.images.size)
+        assertTrue(tempFiles.files.containsKey(kept))
+        assertFalse(tempFiles.files.containsKey(dropped))
+    }
+
+    @Test
+    fun addImages_overLimit_releasesRejectedPickerPermissions() = runTest(dispatcher) {
+        val vm = SessionViewModel(
+            SavedStateHandle(), useCase, tempFiles, settingsRepo, draftRepo, uriPermissions = releaser
+        )
+        vm.addImages(imageUris(ImageLimits.MAX_IMAGES - 1), isTemp = false)
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/kept", "content://x/rejected"), isTemp = false)
+        advanceUntilIdle()
+        assertEquals(listOf("content://x/rejected"), releaser.released)
+    }
+
+    @Test
+    fun addCapturedPhoto_atLimit_deletesPhoto_countStays_andRaisesNotice() = runTest(dispatcher) {
+        val vm = vmWithImages(*imageUris(ImageLimits.MAX_IMAGES).toTypedArray())
+        vm.startCameraVisit()
+        val uri = capture(vm)
+        assertEquals(ImageLimits.MAX_IMAGES, vm.state.value.images.size)
+        assertEquals(0, vm.cameraShotCount.value)
+        assertFalse(tempFiles.files.containsKey(uri))
+        assertTrue(vm.imageLimitNotice.value)
+    }
+
+    @Test
+    fun addCapturedPhoto_oneBelowLimit_isAdded_withoutNotice() = runTest(dispatcher) {
+        val vm = vmWithImages(*imageUris(ImageLimits.MAX_IMAGES - 1).toTypedArray())
+        vm.startCameraVisit()
+        val uri = capture(vm)
+        assertEquals(ImageLimits.MAX_IMAGES, vm.state.value.images.size)
+        assertEquals(uri, vm.state.value.images.last().uri)
+        assertEquals(1, vm.cameraShotCount.value)
+        assertTrue(tempFiles.files.containsKey(uri))
+        assertFalse(vm.imageLimitNotice.value)
+    }
+
+    @Test
+    fun imageLimitNotice_isClearedWhenShown_andByStartNew() = runTest(dispatcher) {
+        val vm = vmWithImages(*imageUris(ImageLimits.MAX_IMAGES).toTypedArray())
+        vm.addImages(listOf("content://x/extra"), isTemp = false)
+        advanceUntilIdle()
+        assertTrue(vm.imageLimitNotice.value)
+        vm.onImageLimitNoticeShown()
+        assertFalse(vm.imageLimitNotice.value)
+        vm.addImages(listOf("content://x/extra2"), isTemp = false)
+        advanceUntilIdle()
+        assertTrue(vm.imageLimitNotice.value)
+        vm.startNew()
+        assertFalse(vm.imageLimitNotice.value)
     }
 
     // --- Remove & undo ---

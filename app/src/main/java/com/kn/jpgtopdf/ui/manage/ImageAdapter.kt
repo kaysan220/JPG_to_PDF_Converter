@@ -21,6 +21,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
+import com.kn.jpgtopdf.ui.InvalidImageText
 import com.kn.jpgtopdf.ui.ViewMode
 import com.kn.jpgtopdf.domain.model.CropMath
 import com.kn.jpgtopdf.domain.model.CropRect
@@ -159,14 +160,16 @@ class ImageAdapter(
         }
 
         fun bind(cell: Cell) {
-            bindValidity(cell.image.isValid)
+            bindValidity(cell.image)
             bindNumber(cell)
             bindThumbnail(cell.image, keepCurrent = false)
         }
 
-        private fun bindValidity(isValid: Boolean) {
+        private fun bindValidity(image: ImageItem) {
+            val isValid = image.isValid
             imageThumbnail.alpha = if (isValid) 1f else INVALID_ALPHA
             textInvalid.isVisible = !isValid
+            if (!isValid) textInvalid.setText(InvalidImageText.shortLabel(image))
             // Also removes the ripple, so an invalid cell does not look tappable.
             root.isClickable = isValid
         }
@@ -204,7 +207,7 @@ class ImageAdapter(
             textNumber.text = context.getString(R.string.manage_item_number, number)
             textName?.text = cell.image.displayName.orEmpty()
             imageThumbnail.contentDescription = context.getString(
-                if (cell.image.isValid) R.string.manage_item_description else R.string.manage_item_invalid_description,
+                if (cell.image.isValid) R.string.manage_item_description else InvalidImageText.cellDescription(cell.image),
                 number
             )
             buttonRemove.contentDescription =

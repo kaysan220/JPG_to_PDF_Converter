@@ -9,7 +9,7 @@
   - Sebuah URI boleh dilepas **hanya jika tidak dipakai** oleh foto lain di sesi sekarang **dan** draft tersimpan (`UriPermissionPolicy.inUse` / `releasable`). Draft menyimpan URI di `draft.json`, jadi foto yang dihapus dari sesi tetapi masih ada di draft tetap dipegang sampai draft diganti atau dihapus.
   - Titik pelepasan di `SessionViewModel`: hapus foto (setelah Urungkan tidak mungkin lagi), `startNew` (buang proyek, **Buat baru**, setelah **Simpan draft**), draft diganti (**Simpan draft**) atau dihapus, dan impor yang dibuang karena `startNew`. Kegagalan melepas tidak pernah membuat crash.
 - Gambar **tidak disalin**; simpan URI + metadata.
-- Validasi: MIME didukung **dan** `BitmapFactory` dengan `inJustDecodeBounds = true` menghasilkan lebar/tinggi > 0. Jika gagal → `isValid = false`.
+- Validasi: MIME didukung **dan** `BitmapFactory` dengan `inJustDecodeBounds = true` menghasilkan lebar/tinggi > 0 **dan** gambar dalam batas `ImageLimits` (ukuran file dari penyedia jika dilaporkan, piksel dari bounds; D43). Jika gagal → `isValid = false`. Batas jumlah (200 per proyek) dicek saat gambar ditambahkan, bukan di sini.
 - Pembacaan metadata dijalankan di `Dispatchers.IO`.
 
 ## 2. Kamera (CameraX, beruntun — D27, T8.5)

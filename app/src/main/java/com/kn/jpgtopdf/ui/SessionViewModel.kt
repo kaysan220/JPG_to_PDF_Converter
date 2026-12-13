@@ -10,6 +10,7 @@ import com.kn.jpgtopdf.domain.model.ExportMode
 import com.kn.jpgtopdf.domain.model.FitMode
 import com.kn.jpgtopdf.domain.model.FlashMode
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.ImageLimits
 import com.kn.jpgtopdf.domain.model.ImageListOps
 import com.kn.jpgtopdf.domain.model.LayoutPreset
 import com.kn.jpgtopdf.domain.model.MarginPreset
@@ -52,7 +53,10 @@ data class SessionState(
 
 /** One-time events for the UI; each event is delivered to a single collector exactly once. */
 sealed interface SessionEvent {
-    /** All running imports finished and at least one image was added since the last idle state. */
+    /**
+     * All running imports finished and at least one image was added (or the image limit cut an
+     * import short, D43) since the last idle state.
+     */
     data class ImportFinished(val addedCount: Int) : SessionEvent
 
     /**
@@ -150,6 +154,15 @@ class SessionViewModel(
      */
     val unreadableAfterRestore: StateFlow<Int> = _unreadableAfterRestore.asStateFlow()
 
+    private val _imageLimitNotice = MutableStateFlow(false)
+
+    /**
+     * True after an import or capture was cut short by [ImageLimits.MAX_IMAGES] and nobody has told
+     * the user yet. The visible screen that can add images shows the message once and calls
+     * [onImageLimitNoticeShown]. Not persisted: after process death the notice is not repeated.
+     */
+    val imageLimitNotice: StateFlow<Boolean> = _imageLimitNotice.asStateFlow()
+
     private val _draftCount = MutableStateFlow(0)
 
     /** Number of photos in the saved draft; 0 when there is none. Kept up to date by this ViewModel. */
@@ -215,6 +228,8 @@ class SessionViewModel(
     // only touched on the main thread.
     private var activeLoads = 0
     private var addedWhileLoading = 0
+    // An import of this burst was cut short by the image limit (see addWithinLimit).
+    private var limitHitWhileLoading = false
     private var isSavingDraft = false
     private var isOpeningDraft = false
 
@@ -295,8 +310,7 @@ class SessionViewModel(
             try {
                 val items = loadImages(uris, isTemp)
                 if (generation == sessionGeneration) {
-                    updateImages { ImageListOps.add(it, items) }
-                    addedWhileLoading += items.size
+                    addedWhileLoading += addWithinLimit(items)
                 } else {
                     // Started before startNew: the images do not belong to the new session.
                     items.filter { it.isTempFile }.forEach { tempFiles.deleteFile(it.uri) }
@@ -306,6 +320,29 @@ class SessionViewModel(
                 finishLoad()
             }
         }
+    }
+
+    /**
+     * Appends as many of [items] as [ImageLimits.MAX_IMAGES] allows, in order. The rest is dropped:
+     * camera files are deleted and picker permissions released, and [imageLimitNotice] is raised.
+     * Returns how many were added. Runs on the main thread, against the list as it is now.
+     */
+    private suspend fun addWithinLimit(items: List<ImageItem>): Int {
+        val accepted = items.take(ImageLimits.slotsLeft(_state.value.images.size))
+        val rejected = items.drop(accepted.size)
+        updateImages { ImageListOps.add(it, accepted) }
+        if (rejected.isNotEmpty()) {
+            limitHitWhileLoading = true
+            _imageLimitNotice.value = true
+            rejected.filter { it.isTempFile }.forEach { tempFiles.deleteFile(it.uri) }
+            releaseUnusedLater(rejected)
+        }
+        return accepted.size
+    }
+
+    /** The image limit notice ([imageLimitNotice]) was shown. */
+    fun onImageLimitNoticeShown() {
+        _imageLimitNotice.value = false
     }
 
     /**
@@ -372,10 +409,13 @@ class SessionViewModel(
     private fun finishLoad() {
         activeLoads--
         _state.update { it.copy(isLoading = activeLoads > 0) }
-        // One event per burst of overlapping imports, so no stale event is left behind.
-        if (activeLoads == 0 && addedWhileLoading > 0) {
+        // One event per burst of overlapping imports, so no stale event is left behind. A burst that
+        // hit the image limit also sends one, even when nothing was added: Beranda then opens Kelola,
+        // which shows the notice.
+        if (activeLoads == 0 && (addedWhileLoading > 0 || limitHitWhileLoading)) {
             _events.trySend(SessionEvent.ImportFinished(addedWhileLoading))
             addedWhileLoading = 0
+            limitHitWhileLoading = false
         }
     }
 
@@ -418,9 +458,10 @@ class SessionViewModel(
                     }
                     val items = loadImages(listOf(uri), isTemp = true)
                     if (generation == sessionGeneration) {
-                        updateImages { ImageListOps.add(it, items) }
-                        addedWhileLoading += items.size
-                        setCameraShotCount(_cameraShotCount.value + items.size)
+                        // At the image limit the photo is dropped and its file deleted; the counter does not go up.
+                        val added = addWithinLimit(items)
+                        addedWhileLoading += added
+                        setCameraShotCount(_cameraShotCount.value + added)
                     } else {
                         items.forEach { tempFiles.deleteFile(it.uri) }
                     }
@@ -559,8 +600,10 @@ class SessionViewModel(
         releaseUnusedLater(_state.value.images + listOfNotNull(lastRemoved?.item))
         sessionGeneration++
         addedWhileLoading = 0
+        limitHitWhileLoading = false
         lastRemoved = null
         _unreadableAfterRestore.value = 0
+        _imageLimitNotice.value = false
         savedStateHandle.remove<ArrayList<String>>(KEY_PENDING_CAPTURES)
         savedStateHandle.remove<Boolean>(KEY_FROM_DRAFT)
         forgetSavedExport()

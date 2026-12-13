@@ -25,6 +25,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.di.ViewModelFactory
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.ImageLimits
 import com.kn.jpgtopdf.domain.model.ImageListOps
 import com.kn.jpgtopdf.ui.SessionEvent
 import com.kn.jpgtopdf.ui.SessionViewModel
@@ -154,8 +155,24 @@ open class ImageViewerFragment(@LayoutRes layoutId: Int = R.layout.fragment_imag
                         if (event is SessionEvent.ImageRemoved) showUndoRemove(event.id)
                     }
                 }
+                // Adding photos from here ("Tambah foto" in the editor) can hit the image limit.
+                launch {
+                    session.imageLimitNotice.collect { show ->
+                        if (show) {
+                            showImageLimit()
+                            session.onImageLimitNoticeShown()
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private fun showImageLimit() {
+        val host = coordinator ?: return
+        Snackbar.make(host, getString(R.string.image_limit_reached, ImageLimits.MAX_IMAGES), Snackbar.LENGTH_LONG)
+            .setAnchorView(snackbarAnchor)
+            .show()
     }
 
     /** Shows [images]; keeps the current photo, or moves on to its neighbour if it was removed. */

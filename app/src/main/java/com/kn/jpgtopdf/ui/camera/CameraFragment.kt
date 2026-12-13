@@ -25,6 +25,7 @@ import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentCameraBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
 import com.kn.jpgtopdf.domain.model.FlashMode
+import com.kn.jpgtopdf.domain.model.ImageLimits
 import com.kn.jpgtopdf.ui.ImageSourceLauncher
 import com.kn.jpgtopdf.ui.SessionViewModel
 import kotlinx.coroutines.Dispatchers
@@ -97,6 +98,14 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
                     }
                 }
                 launch { session.flashMode.collect(::showFlashMode) }
+                launch {
+                    session.imageLimitNotice.collect { show ->
+                        if (show) {
+                            showImageLimit()
+                            session.onImageLimitNoticeShown()
+                        }
+                    }
+                }
             }
         }
     }
@@ -242,6 +251,16 @@ class CameraFragment : Fragment(R.layout.fragment_camera) {
     private fun showMessage(@StringRes message: Int) {
         val b = _binding ?: return
         Snackbar.make(b.coordinator, message, Snackbar.LENGTH_SHORT).setAnchorView(b.layoutControls).show()
+    }
+
+    /** A capture was dropped because the project is full (D43). */
+    private fun showImageLimit() {
+        val b = _binding ?: return
+        Snackbar.make(
+            b.coordinator,
+            getString(R.string.image_limit_reached, ImageLimits.MAX_IMAGES),
+            Snackbar.LENGTH_LONG
+        ).setAnchorView(b.layoutControls).show()
     }
 
     override fun onDestroyView() {

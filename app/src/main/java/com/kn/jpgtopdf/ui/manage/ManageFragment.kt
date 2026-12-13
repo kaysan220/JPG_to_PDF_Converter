@@ -27,6 +27,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.databinding.FragmentManageBinding
 import com.kn.jpgtopdf.di.ViewModelFactory
+import com.kn.jpgtopdf.domain.model.ImageLimits
 import com.kn.jpgtopdf.ui.ImageSourceLauncher
 import com.kn.jpgtopdf.ui.SessionEvent
 import com.kn.jpgtopdf.ui.SessionState
@@ -151,6 +152,14 @@ class ManageFragment : Fragment(R.layout.fragment_manage) {
                         if (count > 0) {
                             showMessage(getString(R.string.restore_unreadable, count))
                             session.onRestoreNoticeShown()
+                        }
+                    }
+                }
+                launch {
+                    session.imageLimitNotice.collect { show ->
+                        if (show) {
+                            showMessage(getString(R.string.image_limit_reached, ImageLimits.MAX_IMAGES))
+                            session.onImageLimitNoticeShown()
                         }
                     }
                 }

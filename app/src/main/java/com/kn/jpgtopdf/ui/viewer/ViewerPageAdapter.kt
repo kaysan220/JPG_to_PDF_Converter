@@ -16,6 +16,7 @@ import coil3.request.transformations
 import coil3.size.Scale
 import com.kn.jpgtopdf.R
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.ui.InvalidImageText
 import com.kn.jpgtopdf.ui.manage.cropZoom
 import com.kn.jpgtopdf.ui.manage.displayTransformations
 
@@ -116,6 +117,7 @@ class ViewerPageAdapter : ListAdapter<ViewerPageAdapter.Page, RecyclerView.ViewH
                 R.string.viewer_page_description, page.number, page.total
             )
             textInvalid.isVisible = !image.isValid
+            if (!image.isValid) textInvalid.text = InvalidImageText.sentence(textInvalid.context, image)
             val keepOld = shownId == image.id
             shownId = image.id
             if (!image.isValid) {

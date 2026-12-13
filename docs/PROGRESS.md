@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T9.3 (M9 Security Hardening), bila diminta pengguna. Semua task M0–M8 dan M7 selesai. Rilis ke Play Store masih butuh keystore rilis dari pengguna.
+**Task berikutnya:** T9.5 (M9 Security Hardening), bila diminta pengguna. Semua task M0–M8 dan M7 selesai. Rilis ke Play Store masih butuh keystore rilis dari pengguna.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14 → T8.15`
@@ -19,7 +19,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M6 — Penyempurnaan UI | ✅ |
 | M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ✅ |
 | M7 — Pengujian Akhir | ✅ |
-| M9 — Security Hardening (`milestones/M9-security.md`) | 🔄 T9.1–T9.2 ✅; T9.3–T9.5 ⬜ |
+| M9 — Security Hardening (`milestones/M9-security.md`) | 🔄 T9.1–T9.2 ✅; T9.4 ✅; T9.3 ⬜ (belum di-commit); T9.5 ⬜ |
 
 ## Daftar task
 | Task | Judul | Status |
@@ -83,11 +83,36 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T9.1 | Draft tidak ikut backup & transfer perangkat | ✅ |
 | T9.2 | Lepas izin URI permanen | ✅ |
 | T9.3 | Validasi nama folder & canonical path | ⬜ |
-| T9.4 | Batas input gambar | ⬜ |
+| T9.4 | Batas input gambar | ✅ |
 | T9.5 | Update Gradle Wrapper | ⬜ |
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T9.4 — Batas input gambar — ✅ 2026-12-13
+- Masalah: tidak ada batas jumlah gambar, ukuran file, atau resolusi. Input yang sangat besar bisa membuat aplikasi lambat atau ekspor gagal. Decoder sudah memakai `inSampleSize` dan menangkap `OutOfMemoryError`, tetapi tidak membatasi jumlah dan ukuran input.
+- Batas (D43, **disetujui pengguna 2026-12-13**), satu sumber `domain/model/ImageLimits.kt`: **200 gambar** per proyek (semua gambar sesi, termasuk yang tidak valid); **50 MiB** per file (hanya bila penyedia melaporkan ukuran); **100 megapiksel** per gambar (lebar × tinggi dari bounds, tanpa decode penuh).
+- Perubahan:
+  - `domain/model/ImageLimits.kt` (baru): konstanta, `slotsLeft`, `violation`, `violationOf`; enum `ImageLimitViolation`.
+  - `data/image/ImageMetadataReader.kt`: `isValid` juga `false` bila melewati batas ukuran atau piksel (mekanisme yang sama dengan gambar rusak).
+  - `ui/SessionViewModel.kt`: `addWithinLimit` (dipakai `addImages` dan `addCapturedPhoto`). Sisa batch dibuang: berkas kamera dihapus, izin picker dilepas (T9.2). `imageLimitNotice` (StateFlow, sekali tampil, dikosongkan `startNew`). Impor yang terpotong batas tetap mengirim `ImportFinished` (dengan `addedCount` bisa 0), sehingga Beranda membuka Kelola yang menampilkan pesan.
+  - UI: `ui/InvalidImageText.kt` (baru): label **Terlalu besar** di grid/list, kalimat alasan di penampil (mis. "Terlalu besar: ukuran file lebih dari 1 MB"). Snackbar "Maksimal 200 foto per proyek; sebagian foto tidak ditambahkan" di Kelola (`ManageFragment`), penampil/editor (`ImageViewerFragment`), dan kamera (`CameraFragment`). Beranda tidak menampilkannya sendiri; impor dari Beranda berakhir di Kelola.
+  - `strings.xml`: `manage_item_too_large`, `manage_item_too_large_description`, `image_limit_size`, `image_limit_resolution`, `image_limit_reached`. `manage_invalid_info` diubah menjadi "… gambar tidak bisa **dipakai** dan akan dilewati", karena sekarang mencakup gambar yang terlalu besar.
+- Tes: `ImageLimitsTest` baru (10: batas tepat lolos, satu di atas ditolak, ukuran tak diketahui tidak dicek, ukuran dicek sebelum piksel, `65 536 × 65 536` tidak lolos karena overflow `Int`, `slotsLeft`). `SessionViewModelTest` +10: tepat di batas lolos tanpa pesan, melebihi batas ditolak dan pesan tampil, batch tepat di batas (`ImportFinished(0)`), campuran valid/tidak valid di dalam batas, tidak valid ikut menghitung dan tetap di daftar, berkas kamera ditolak dihapus sedangkan yang diterima dibiarkan, izin picker yang ditolak dilepas, kamera di batas tidak menambah penanda, kamera satu di bawah batas diterima, notice sekali tampil dan dikosongkan `startNew`. Fake `FakeImageRepository.invalid`. Test lama tidak diubah.
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL (`--rerun-tasks`): 455 test, 0 gagal, 0 dilewati (435 sebelumnya + 20 baru).
+- **Uji manual di emulator** (Medium_Phone_API_37.0). Batas **sementara** diturunkan: `MAX_IMAGES = 3`, `MAX_FILE_BYTES = 1 MiB`; dikembalikan ke 200 dan 50 MiB, lalu build ulang (`compileDebugKotlin` dijalankan ulang). Foto uji: 5 JPEG ~88 kB (1000×750) dan 1 JPEG 5,4 MB (3000×2500) di `Download/t94`, diimpor lewat picker File.
+  1. Impor 01, 02, dan foto besar: Kelola "3 gambar"; foto 3 bertanda **Terlalu besar** dan info "1 gambar tidak bisa dipakai dan akan dilewati" ✅. Penampil foto 3: "Terlalu besar: ukuran file lebih dari 1 MB" ✅.
+  2. Hapus foto 3 (Urungkan muncul), lalu Tambah → File → pilih 3 foto: hanya 1 masuk → "3 gambar" dan Snackbar "Maksimal 3 foto per proyek; sebagian foto tidak ditambahkan" ✅.
+  3. Rotasi ke lanskap saat Snackbar tampil: daftar utuh (3 gambar), tidak crash ✅. Snackbar **tidak** muncul lagi setelah rotasi (lihat catatan).
+  4. Kamera saat penuh: Ambil foto → Snackbar, penghitung tetap "0 foto", berkas di `cache/camera` dihapus ✅.
+  5. Editor, halaman "Tambah foto" saat penuh: File → 1 foto → Snackbar di editor ✅.
+  6. Beranda dengan sesi kosong → Impor File 5 foto → Kelola "3 gambar" + Snackbar ✅ (jalur `ImportFinished` dengan jumlah sebagian).
+  - Foto normal dengan batas asli: impor 01, 02, dan foto besar 5,4 MB → 3 gambar valid, tanpa penanda, tanpa info, tanpa Snackbar ✅.
+  - `logcat -b crash` kosong; `logcat` tanpa E/W dari aplikasi (selain peringatan CameraX/HWUI yang sudah ada).
+- **Belum diuji:** Galeri (Photo Picker): emulator tidak punya foto di galeri; jalurnya sama dengan File (`addImages`). Batas 200 tidak diisi nyata (200 foto), hanya lewat unit test. Gambar dari penyedia yang tidak melaporkan `OpenableColumns.SIZE` tidak diperiksa ukurannya. Perangkat fisik belum diuji.
+- Catatan: pesan batas hilang bila layar dirotasi saat tampil dan tidak diulang (pola yang sama dengan pesan pemulihan T6.2). Usulan di bawah.
+- Catatan: draft hanya menyimpan gambar valid, jadi tidak pernah melebihi batas. Bila batas diturunkan kelak, sesi yang sudah berisi lebih banyak tetap utuh; hanya penambahan baru yang ditolak.
+- File diubah: baru `domain/model/ImageLimits.kt`, `ui/InvalidImageText.kt`, `test/.../domain/model/ImageLimitsTest.kt`; ubah `data/image/ImageMetadataReader.kt`, `ui/SessionViewModel.kt`, `ui/manage/ImageAdapter.kt`, `ui/manage/ManageFragment.kt`, `ui/viewer/ViewerPageAdapter.kt`, `ui/viewer/ImageViewerFragment.kt`, `ui/camera/CameraFragment.kt`, `res/values/strings.xml`, `test/.../ui/SessionViewModelTest.kt`. Dokumen: `docs/DECISIONS.md` (D43), `docs/spec/00-overview.md` §3, `docs/spec/03-android-integration.md` §1 (di luar daftar: aturan validasi berubah), `docs/spec/04-ui.md` §3 Kelola, `docs/PROGRESS.md`. `milestones/M9-security.md` tidak diubah.
 
 ### T9.2 — Lepas izin URI permanen — ✅ 2026-12-13
 - Masalah: `ImageSourceLauncher` memanggil `takePersistableUriPermission` untuk gambar Galeri/File, tetapi tidak ada `releasePersistableUriPermission`. Android membatasi izin permanen per aplikasi; error pemanggilan berikutnya ditelan. Terbukti nyata: emulator uji sudah menyimpan puluhan izin sisa dari sesi-sesi lama (`T72/*`, `l.png`, dst.).
@@ -1072,3 +1097,5 @@ Tambahkan entri baru di paling atas.
   2. Ganti engine penulisan PDF dengan penulis PDF minimal buatan sendiri yang menyematkan gambar sebagai JPEG (`DCTDecode`, `Bitmap.compress(JPEG, q)` per gambar) — tanpa dependency baru; kualitas = DPI + kualitas JPEG. Perkiraan ukuran jauh lebih kecil (mendekati ukuran JPEG sumber atau di bawahnya). Perubahan besar pada spec 02 §7 / 03 §4 dan `PdfGenerator`; pratinjau `PdfRenderer` tetap bisa dipakai.
   3. Library PDF pihak ketiga — perlu persetujuan dependency (aturan 7).
   Perlu keputusan pengguna sebelum M5 (ekspor).
+- **Pesan batas gambar bertahan saat rotasi (dari T9.4):** Snackbar "Maksimal … foto per proyek" hilang saat layar dirotasi dan tidak diulang. Pilihan: (a) biarkan seperti sekarang (sama dengan pesan pemulihan T6.2); (b) jangan tandai "sudah tampil" sampai Snackbar ditutup, sehingga pesan muncul lagi di layar baru.
+- **Pesan crop untuk foto terlalu besar (dari T9.4):** di editor, Crop pada foto yang melewati batas masih berbunyi "Foto ini tidak bisa dibaca, jadi tidak bisa di-crop." Bisa diganti dengan alasan batas (`InvalidImageText.sentence`), belum dikerjakan.

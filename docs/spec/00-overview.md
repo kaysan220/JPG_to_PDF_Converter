@@ -48,6 +48,8 @@ Prinsip: minimalis, lokal/offline, banyak gambar tanpa kehabisan memori, fleksib
 
 **Ketahanan (wajib):** validasi gambar, progres & batal, tanpa OOM, pesan error informatif, pembersihan file sementara, pemulihan setelah rotasi layar & process death.
 
+**Batas masukan (D43, M9/T9.4):** 200 gambar per proyek, 50 MiB per file, 100 megapiksel per gambar. Hanya pengaman terhadap input yang sangat besar; semua angka ada di `domain/model/ImageLimits.kt`.
+
 **Di luar ruang lingkup:** editor foto, filter, crop, efek, OCR, watermark, tanda tangan, password PDF, penggabung/editor PDF, cloud, akun, riwayat ekspor, banyak proyek tersimpan (hanya **satu draft**, F23).
 
 **Kandidat nanti:** custom grid, password PDF.

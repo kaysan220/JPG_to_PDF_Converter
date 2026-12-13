@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.exifinterface.media.ExifInterface
 import com.kn.jpgtopdf.domain.model.ImageItem
+import com.kn.jpgtopdf.domain.model.ImageLimits
 import com.kn.jpgtopdf.domain.model.SupportedImageFormats
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -19,8 +20,9 @@ import java.time.format.DateTimeFormatter
  * Reads image metadata from a content URI without decoding pixels and without copying the file.
  *
  * Blocking: call from an IO dispatcher. Never throws; every step is guarded and a failure only
- * leaves that field empty. The image is valid only if its MIME type is supported **and** the
- * bounds decode returns a width and height > 0 (spec 03 §1).
+ * leaves that field empty. The image is valid only if its MIME type is supported, the
+ * bounds decode returns a width and height > 0 (spec 03 §1), **and** it is within
+ * [ImageLimits] (file size, pixels; D43).
  */
 class ImageMetadataReader(private val contentResolver: ContentResolver) {
 
@@ -36,7 +38,9 @@ class ImageMetadataReader(private val contentResolver: ContentResolver) {
 
         val width = bounds?.width ?: 0
         val height = bounds?.height ?: 0
-        val isValid = SupportedImageFormats.isSupported(mimeType) && width > 0 && height > 0
+        // Over the size or pixel limits (ImageLimits, D43) counts as invalid, like an unreadable image.
+        val isValid = SupportedImageFormats.isSupported(mimeType) && width > 0 && height > 0 &&
+            ImageLimits.violation(columns.sizeBytes, width, height) == null
 
         return ImageItem(
             id = "",
