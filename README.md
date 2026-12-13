@@ -1,87 +1,168 @@
-# JPG to PDF Converter
 
-Aplikasi Android native untuk mengubah satu atau banyak gambar menjadi PDF dengan langkah sesedikit mungkin. Semua proses berjalan **lokal di perangkat**, tanpa internet dan tanpa akun.
+<div align="center">
 
-**Alur:** Impor → Kelola → Atur & Pratinjau → Ekspor
+  <h1>📄 JPG to PDF Converter</h1>
 
-- Package / Application ID: `com.kn.jpgtopdf`
-- Versi: 1.1.0 (versionCode 1.1)
-- minSdk 26 (Android 8.0), target/compileSdk 37
-- Bahasa UI: Indonesia
+  <p>
+    Aplikasi Android sederhana untuk mengubah gambar JPG menjadi
+    dokumen PDF dengan mudah, cepat, dan praktis.
+  </p>
 
-## Fitur
+  <p>
+    <strong>Versi 1.1.0</strong> · Android 8.0+
+  </p>
 
-| Area | Fitur |
-|---|---|
-| Impor | Galeri (Photo Picker) dan file manager, banyak gambar sekaligus; rotasi EXIF otomatis; gambar rusak ditandai dan dilewati |
-| Kamera | Kamera dalam aplikasi (CameraX), jepret beruntun dengan penanda jumlah; flash Otomatis/Nyala/Mati |
-| Kelola | Tampilan Grid atau List, thumbnail bernomor, seret untuk mengubah urutan, hapus dengan Urungkan, penampil layar penuh |
-| Editor | Crop non-destruktif, putar kiri/kanan, hapus, tambah foto dari Kamera/File/Galeri |
-| Pengaturan PDF | Ukuran halaman (A3, A4, A5, F4, Letter, Legal, Sesuai Gambar, Kustom), margin (preset atau kustom per sisi), penyesuaian Pas/Penuh; pratinjau halaman asli |
-| Ekspor | Satu PDF, satu PDF per gambar ke folder, atau per gambar ke ZIP; kualitas Tinggi/Seimbang/Kecil; nama file otomatis yang bisa diubah |
-| Simpan & bagikan | Disimpan otomatis ke `Documents/JPG to PDF`; tombol Bagikan dan Buka lokasi file |
-| Draft | Satu proyek bisa disimpan sebagai draft dan dibuka lagi nanti |
-| Lainnya | Pengaturan diingat (DataStore), tahan rotasi layar & process death, tema Material 3 terang/gelap + Dynamic Color (API 31+) |
+</div>
 
-## Teknologi
+---
 
-Kotlin, XML + ViewBinding (tanpa Compose), Material 3, MVVM + domain layer, Single Activity + Navigation Component, Coroutines + StateFlow, DataStore Preferences, Coil, CameraX, ExifInterface. DI manual (`AppContainer`). PDF ditulis oleh penulis PDF minimal buatan sendiri (gambar sebagai JPEG/`DCTDecode`); pratinjau memakai `PdfRenderer`. Tanpa database dan tanpa library PDF pihak ketiga.
+## 📱 Tentang Aplikasi
 
-## Cara build
+**JPG to PDF Converter** adalah aplikasi Android yang dirancang untuk membantu pengguna mengonversi gambar menjadi dokumen PDF secara praktis.
 
-Kebutuhan: Android Studio terbaru (AGP 9.5), JDK 17+, Android SDK 37.
+Aplikasi ini memungkinkan pengguna memilih atau mengambil gambar, mengatur urutan dan tata letak halaman, melihat pratinjau, kemudian mengekspor hasilnya menjadi dokumen PDF.
 
-```bash
-./gradlew assembleDebug          # APK debug
-./gradlew testDebugUnitTest      # unit test JVM
-./gradlew connectedDebugAndroidTest   # uji instrumentasi (perlu emulator/perangkat)
-./gradlew assembleRelease        # APK release (R8 penuh + resource shrinking)
-```
+Seluruh proses pengolahan dilakukan secara lokal di perangkat tanpa memerlukan akun pengguna maupun koneksi internet.
 
-Di Windows gunakan `gradlew.bat`. APK release yang dihasilkan **belum ditandatangani**; tanda tangan rilis memakai keystore milik pemilik proyek yang **tidak** disimpan di repo.
+Aplikasi ini dikembangkan dengan mengutamakan kemudahan penggunaan, privasi, dan pengalaman yang sederhana.
 
-## Struktur proyek
+## ✨ Fitur Utama
 
-```text
-app/src/main/java/com/kn/jpgtopdf/
-├── JpgToPdfApp.kt, MainActivity.kt
-├── di/          AppContainer, ViewModelFactory (DI manual)
-├── core/        DispatcherProvider
-├── domain/      Kotlin murni (tanpa import Android)
-│   ├── model/       ImageItem, PdfSettings, PageLayout, ExportOptions, Draft, CropRect, ...
-│   ├── repository/  kontrak: Image, Pdf, Export, Settings, Draft, TempFile
-│   └── usecase/     LoadImages, CalculatePageLayout, GeneratePreview, GeneratePdf, SaveExport, GenerateFileName
-├── data/        implementasi
-│   ├── repository/  *RepositoryImpl
-│   ├── image/       ImageMetadataReader, BitmapDecoder
-│   ├── pdf/         JpegPdfWriter, PdfGenerator, PdfPreviewRenderer
-│   ├── storage/     TempFileManager, DocumentSaver, ZipWriter
-│   └── local/       SettingsDataStore
-└── ui/          SessionViewModel + home, manage, viewer, editor, camera, settings, export
+- **Import Gambar:** Memilih gambar dari perangkat.
+- **Kamera:** Mengambil gambar secara langsung menggunakan kamera.
+- **Pengelolaan Gambar:** Menambahkan, menghapus, dan mengatur gambar sebelum dikonversi.
+- **Pengaturan Halaman:** Mengatur ukuran halaman, margin, dan penyesuaian gambar.
+- **Pratinjau PDF:** Melihat hasil dokumen sebelum diekspor.
+- **Ekspor PDF:** Menggabungkan gambar menjadi satu dokumen PDF atau menyimpannya secara terpisah sesuai kebutuhan.
+- **Pemrosesan Lokal:** Pengolahan gambar dan pembuatan PDF dilakukan langsung di perangkat.
 
-app/src/test/         unit test domain & ViewModel
-app/src/androidTest/  uji instrumentasi (engine PDF, decoder)
-docs/                 spesifikasi, milestone, progres, keputusan
-```
+## 🔒 Privasi dan Keamanan
 
-## Dokumentasi
+JPG to PDF Converter dirancang agar pengolahan dokumen dapat dilakukan secara lokal di perangkat pengguna.
 
-| File | Isi |
-|---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Lapisan, alur data, keputusan penting |
-| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | Panduan pengguna |
-| [`docs/spec/`](docs/spec/) | Spesifikasi lengkap (ringkasan, arsitektur, PDF, integrasi Android, UI, pengujian) |
-| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Riwayat keputusan & alasannya |
-| [`docs/PROGRESS.md`](docs/PROGRESS.md) | Status dan log setiap task |
-| [`AGENTS.md`](AGENTS.md) | Aturan kerja untuk asisten AI |
+- Tidak memerlukan akun atau registrasi.
+- Tidak mengharuskan pengguna mengunggah gambar ke server.
+- Tidak memerlukan koneksi internet untuk proses utama aplikasi.
+- Pengelolaan izin akses gambar disesuaikan dengan kebutuhan aplikasi.
+- Data draft aplikasi dikecualikan dari pencadangan dan transfer perangkat Android.
 
-## Unduh
+**Catatan:** Data draft yang dikecualikan dari pencadangan tidak otomatis dipindahkan ketika pengguna berganti perangkat.
 
-Link tautan aplikasi (APK Android): <https://bit.ly/JPG_to_PDF_Converter>
+## 🛠️ Teknologi yang Digunakan
 
-**Dikarenakan aplikasi ini belum dirilis di Play Store, maka download dilakukan secara manual dan perlu untuk mengikuti
-instruksi keamanan android supaya dapat diinstall dan digunakan sepenuhnya.**
+- **Bahasa Pemrograman:** Kotlin
+- **Platform:** Android
+- **Antarmuka:** XML Layout
+- **Arsitektur:** MVVM
+- **Penyimpanan Preferensi:** DataStore
+- **Pemrosesan PDF:** Custom PDF Writer
+- **Minimum Android:** Android 8.0 (API 26)
 
-## Saran dan masukan
+## 📋 Informasi Aplikasi
 
-Link formulir saran dan masukan : <https://forms.gle/gK4YeQaXJMvs1VdW6>
+<table>
+    <thead>
+        <tr>
+            <th>Keterangan</th>
+            <th>Detail</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Nama</td>
+            <td>JPG to PDF Converter</td>
+        </tr>
+        <tr>
+            <td>Versi</td>
+            <td>1.1.0</td>
+        </tr>
+        <tr>
+            <td>Version Code</td>
+            <td>2</td>
+        </tr>
+        <tr>
+            <td>Application ID</td>
+            <td><code>com.kn.jpgtopdf</code></td>
+        </tr>
+        <tr>
+            <td>Minimum SDK</td>
+            <td>API 26 (Android 8.0)</td>
+        </tr>
+        <tr>
+            <td>Target SDK</td>
+            <td>API 37</td>
+        </tr>
+        <tr>
+            <td>Platform</td>
+            <td>Android</td>
+        </tr>
+        <tr>
+            <td>Status</td>
+            <td>Security Hardening Update</td>
+        </tr>
+    </tbody>
+</table>
+
+## 📦 Cara Mengunduh dan Menginstal
+
+Aplikasi ini didistribusikan secara gratis melalui tautan unduhan berikut dan belum tersedia di Google Play Store.
+
+1. Unduh file APK melalui tautan berikut:
+
+   **[Download JPG to PDF Converter](https://bit.ly/JPG_to_PDF_Converter)**
+
+2. Setelah selesai diunduh, buka file APK tersebut.
+3. Jika diminta oleh Android, izinkan instalasi aplikasi dari sumber yang digunakan untuk membuka APK.
+4. Lanjutkan proses instalasi hingga selesai.
+5. Buka aplikasi dan mulai gunakan.
+
+**Catatan keamanan:** Pastikan file APK berasal dari tautan distribusi resmi sebelum melakukan instalasi. Android mungkin menampilkan peringatan keamanan ketika memasang aplikasi dari luar Google Play Store.
+
+## 📝 Catatan Rilis
+
+### Versi 1.1.0 — Security Hardening Update
+
+Pembaruan ini berfokus pada peningkatan keamanan, perlindungan data pengguna, dan keandalan aplikasi.
+
+**Perubahan dan peningkatan:**
+
+- **Perlindungan Data:** Data draft aplikasi dikecualikan dari proses pencadangan dan transfer perangkat Android.
+- **Pengelolaan Izin:** Penyempurnaan pengelolaan izin akses gambar agar izin yang tidak lagi digunakan dapat dilepaskan.
+- **Validasi Penyimpanan:** Peningkatan validasi nama folder dan lokasi penyimpanan untuk mengurangi risiko akses path yang tidak semestinya.
+- **Batas Input Gambar:** Penambahan batas jumlah gambar, ukuran file, dan resolusi untuk membantu menjaga stabilitas aplikasi.
+
+### Versi 1.0.0 — Initial Release
+
+Rilis awal yang menghadirkan fungsi utama konversi gambar ke PDF beserta fitur pendukung:
+
+- Pengambilan dan pemilihan gambar.
+- Pengelolaan gambar sebelum konversi.
+- Pengaturan ukuran dan margin halaman.
+- Pratinjau dokumen PDF.
+- Ekspor gambar menjadi dokumen PDF.
+
+## 💬 Masukan dan Laporan Bug
+
+Kami sangat terbuka terhadap masukan, saran, maupun laporan bug untuk membantu meningkatkan kualitas aplikasi.
+
+Jika menemukan kendala atau memiliki ide pengembangan, silakan sampaikan melalui formulir berikut:
+
+**[Kirim Masukan dan Laporan Bug](https://forms.gle/qrkKRim6ACU7V7ocA)**
+
+Setiap masukan akan sangat membantu proses pengembangan JPG to PDF Converter ke depannya.
+
+## 📄 Lisensi dan Distribusi
+
+Aplikasi ini dikembangkan sebagai proyek independen dan didistribusikan secara gratis untuk digunakan oleh siapa saja.
+
+Pengguna dipersilakan menggunakan aplikasi untuk kebutuhan pribadi maupun akademik.
+
+---
+
+<div align="center">
+
+  **Terima kasih telah menggunakan JPG to PDF Converter!** ❤️
+
+  <sub>Made with care for everyone who needs a simple way to convert images into PDF.</sub>
+
+</div>
