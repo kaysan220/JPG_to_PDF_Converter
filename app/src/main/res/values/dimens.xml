@@ -6,7 +6,9 @@
     <dimen name="spacing_large">24dp</dimen>
 
     <!-- Home -->
-    <dimen name="home_illustration_size">144dp</dimen>
+    <!-- App logo on Home, same 60:32 ratio as img_app_logo. -->
+    <dimen name="home_logo_width">240dp</dimen>
+    <dimen name="home_logo_height">128dp</dimen>
 
     <!-- Manage: grid spacing is applied as RecyclerView padding + item margin (4 + 4 = 8dp gap) -->
     <dimen name="manage_grid_spacing">4dp</dimen>

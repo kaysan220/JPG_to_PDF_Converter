@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** T7.3 (M7).
+**Task berikutnya:** tidak ada; semua task M0–M8 dan M7 selesai. Rilis ke Play Store masih butuh keystore rilis dari pengguna.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14 → T8.15`
@@ -18,7 +18,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M5 — Ekspor | ✅ |
 | M6 — Penyempurnaan UI | ✅ |
 | M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ✅ |
-| M7 — Pengujian Akhir | ⬜ |
+| M7 — Pengujian Akhir | ✅ |
 
 ## Daftar task
 | Task | Judul | Status |
@@ -77,10 +77,37 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T8.15 | Kamera: tombol flash Otomatis/Nyala/Mati | ✅ |
 | T7.1 | Uji fungsional lengkap | ✅ |
 | T7.2 | Uji memori & performa | ✅ |
-| T7.3 | Release build | ⬜ |
+| T7.3 | Release build | ✅ |
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T7.3 — Release build — ✅ 2026-12-13
+- Build: `assembleRelease` ✅ BUILD SUCCESSFUL (APK `app-release-unsigned.apk`, ± 5,3 MB sebelum R8 penuh). `assembleRelease testDebugUnitTest` setelah R8 penuh ✅ BUILD SUCCESSFUL: 407 test, 0 gagal.
+- `versionCode` 1, `versionName` "1.0.0". Ikon baru (adaptif): latar biru `#415F91` (primary tema) + halaman dokumen berlipat berisi foto; layer monokrom memakai foreground yang sama. Robot bawaan diganti; `mipmap-*dpi/*.webp` lama tidak dipakai (minSdk 26 → `mipmap-anydpi`), dibiarkan.
+- R8: DSL AGP 9.3+ `optimization { enable = true }` (kode + resource shrinking). **`packageScope` dihapus**: sebelumnya R8 hanya menyentuh `androidx/kotlin/kotlinx`, kode aplikasi dan Coil tidak diperkecil/diobfuscate. Sekarang `com.kn.jpgtopdf` masuk `mapping.txt`. Tidak ada aturan keep tambahan (tidak ada `proguard-rules.pro`; aplikasi tidak memakai refleksi/`ServiceLoader`; CameraX, DataStore (protobuf lite), Coil, Material membawa consumer rules sendiri). Build tanpa error/peringatan R8 yang menggagalkan.
+- **Uji APK release di emulator** (Medium_Phone API 37, x86_64) ✅. Penandatanganan: `apksigner` dengan debug keystore bawaan (`~/.android/debug.keystore`) atas persetujuan pengguna, hasil ke folder `%TEMP%` (sudah dihapus); tidak ada keystore/password di repo, `build.gradle.kts` tidak diberi `signingConfig`. APK itu **hanya untuk uji**, bukan untuk rilis; rilis sebenarnya tetap perlu keystore rilis dari pengguna. Terpasang `-r` di atas build debug (kunci sama).
+  - Impor lewat picker File → thumbnail Coil tampil ✅. Pengaturan: pratinjau tampil ✅. Editor → crop (seret handle sisi bawah, Terapkan) → foto lebih pendek di editor dan thumbnail Kelola ✅.
+  - Buat PDF mode Satu PDF, Tinggi ✅: `Documents/JPG to PDF/...-093007.pdf`, 29 kB, header `%PDF-1.4`, 1 halaman, MediaBox 842×595 (A4 lanskap mengikuti foto hasil crop), 1 gambar `DCTDecode`.
+  - Draft: Simpan draft → `force-stop` → buka lagi → "Draft (1 foto)" → Kelola berisi foto yang sama dengan crop tetap ✅ (DataStore + serialisasi draft jalan di bawah R8).
+  - Kamera (CameraX): pratinjau tampil, 2 jepretan → "2 foto" → Selesai → Kelola 3 gambar, urutan benar ✅.
+  - Logcat seluruh sesi: 0 `FATAL EXCEPTION`, `ClassNotFound`, `NoSuchMethod/Field`, `NoClassDefFound`, `InvalidProtocolBuffer`, `OutOfMemory`, ANR. Peringatan CameraX (`CXCP`) dan HWUI hanya bersifat informatif/emulator.
+  - Tidak diuji: rotasi, kamera di HP fisik, izin kamera ditolak (izin sudah diberikan dari sesi sebelumnya), mode ZIP/folder di release, APK pada API < 37. Satu seretan pertama dari tepi layar (x=1058) terbaca sebagai geser halaman editor ke "Tambah foto" (bukan crash; handle di pojok sangat dekat tepi). Dicatat saja, tidak diubah.
+  - Kecukupan keep rules: terbukti untuk jalur yang diuji di atas; tidak ada `proguard-rules.pro`/`keepRules` yang dibutuhkan.
+- File diubah: `app/build.gradle.kts`, `res/drawable/ic_launcher_background.xml`, `res/drawable/ic_launcher_foreground.xml`, `docs/PROGRESS.md`.
+- **Putaran 2 (2026-12-13) — logo pengguna + uji ulang release:**
+  - Logo dari gambar pengguna dibuat ulang sebagai vector `res/drawable/img_app_logo.xml` (60×32). Beranda memakainya (`fragment_home.xml`, `dimens.xml`: `home_logo_width/height` 240×128dp menggantikan `home_illustration_size`). `ic_launcher_foreground.xml` = `inset` logo ke zona aman 66dp; latar putih; `ic_launcher_monochrome.xml` baru (siluet) di kedua XML `mipmap-anydpi`. `mipmap-*dpi/*.webp` (robot) dihapus (D40).
+  - Build: `assembleRelease testDebugUnitTest` ✅ BUILD SUCCESSFUL, 407 test 0 gagal; APK release 2,9 MB. Ditandatangani debug keystore di `%TEMP%` (seperti putaran 1), versi terpasang 1.0.0 / code 1, non-debuggable.
+  - Ikon launcher: bentuk **Circle** dan **Square** (Wallpaper & style → Icons → Shape) — logo utuh, tidak terpotong ✅; bentuk dikembalikan ke Circle.
+  - Kamera beruntun: 4 jepretan → "4 foto", kamera tetap terbuka ✅. **Flash tidak bisa diuji di emulator**: kamera belakang `flash.info.available = FALSE` (dumpsys), tombol tersembunyi sesuai D38; flash sebelumnya sudah dicek pengguna di HP (T8.15).
+  - Impor File multi-pilih 3 foto ✅ → 7 gambar. Crop foto 1 di editor ✅ (thumbnail ikut).
+  - Ekspor Tinggi, tiga mode ✅: Satu PDF (7 halaman, 7 `DCTDecode`, 615 kB); folder (subfolder `_001`…`_007`); ZIP (7 PDF di dalam, 577 kB).
+  - Bagikan ✅: share sheet "Sharing 1 file" (PDF), "Sharing 7 files" (folder), "Sharing 1 file" (ZIP) — FileProvider jalan; tidak dikirim ke aplikasi tujuan.
+  - Draft: Simpan draft → `force-stop` → "Draft (7 foto)" → Kelola 7 gambar, urutan & crop tetap ✅.
+  - Logcat sesi: 0 `FATAL`/`ClassNotFound`/`NoSuchMethod`/`NoSuchField`/`NoClassDefFound`/`AbstractMethodError`/`InvalidProtocolBuffer`/`VerifyError`/ANR. **Tidak ada aturan keep yang perlu ditambah.**
+  - Catatan (bukan R8, tidak diubah): nama file tersimpan memakai waktu saat Buat PDF (mis. `-094312`), berbeda dari nama di field (`-094305`).
+  - Berkas uji di emulator & `%TEMP%` dihapus; APK release di `app/build/outputs/apk/release/` dihapus (folder `build/` di-ignore git).
+  - File diubah: `res/drawable/{img_app_logo,ic_launcher_foreground,ic_launcher_background,ic_launcher_monochrome}.xml`, `res/mipmap-anydpi/ic_launcher{,_round}.xml`, `res/mipmap-*dpi/*.webp` (dihapus), `res/layout/fragment_home.xml`, `res/values/dimens.xml` (di luar baris "File": diminta pengguna untuk logo Beranda), `docs/DECISIONS.md` (D39, D40), `docs/PROGRESS.md`.
 
 ### T8.15 — Kamera: tombol flash Otomatis/Nyala/Mati — ✅ 2026-12-09
 - Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 407 test, 0 gagal.

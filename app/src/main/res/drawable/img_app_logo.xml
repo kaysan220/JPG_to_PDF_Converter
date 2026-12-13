@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App logo (JPG photo -> arrow -> PDF document), from the user's logo artwork.
+     Used on the Home screen and, via ic_launcher_foreground (inset), as the launcher icon.
+     Paths are drawn in 108-unit launcher coordinates and shifted into this 60x32 viewport. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="96dp"
+    android:viewportWidth="60"
+    android:viewportHeight="32">
+    <group
+        android:translateX="-24"
+        android:translateY="-38">
+
+        <!-- JPG document: light blue photo area. -->
+        <path
+            android:fillColor="#3D8BE0"
+            android:pathData="M28.5,40H44.5A2.5,2.5 0,0 1,47 42.5V59H26V42.5A2.5,2.5 0,0 1,28.5 40Z" />
+        <!-- Mountains. -->
+        <path
+            android:fillColor="#6BBF59"
+            android:pathData="M26,59L26,56L32,50.5L36,54.5L40.5,49.5L47,56.5L47,59Z" />
+        <!-- Sun. -->
+        <path
+            android:fillColor="#F9C23C"
+            android:pathData="M42,45.5m-2.6,0a2.6,2.6 0,1 1,5.2 0a2.6,2.6 0,1 1,-5.2 0" />
+        <!-- Dark blue label band. -->
+        <path
+            android:fillColor="#1E63B8"
+            android:pathData="M26,59H47V65.5A2.5,2.5 0,0 1,44.5 68H28.5A2.5,2.5 0,0 1,26 65.5Z" />
+        <!-- "JPG" -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M33,61V64.3A1.7,1.7 0,0 1,29.6 64.3M34.6,66V61H36.2A1.5,1.5 0,0 1,36.2 64H34.6M43.17,62.25A2.5,2.5 0,1 0,43.5 63.5H41.3"
+            android:strokeWidth="1.1"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+
+        <!-- Curved arrow. -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M49.5,58Q50.5,50.6 56.5,50.5"
+            android:strokeWidth="2.2"
+            android:strokeColor="#1F3A5F"
+            android:strokeLineCap="round" />
+        <path
+            android:fillColor="#1F3A5F"
+            android:pathData="M56,47.2L60,50.5L56,53.8Z" />
+
+        <!-- PDF document with folded corner. -->
+        <path
+            android:fillColor="#E53935"
+            android:pathData="M63.5,40H76L82,46V65.5A2.5,2.5 0,0 1,79.5 68H63.5A2.5,2.5 0,0 1,61 65.5V42.5A2.5,2.5 0,0 1,63.5 40Z" />
+        <path
+            android:fillColor="#F28B82"
+            android:pathData="M76,40V44A2,2 0,0 0,78 46H82Z" />
+        <!-- "PDF" -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M65.8,63V58H67.4A1.5,1.5 0,0 1,67.4 61H65.8M69.9,58V63H70.9A2.5,2.5 0,0 0,70.9 58ZM77.3,58H74.5V63M74.5,60.4H76.7"
+            android:strokeWidth="1.1"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

@@ -15,16 +15,17 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
+            // Full R8 for the whole app: code + resource shrinking, obfuscation (AGP 9.3+ DSL).
+            // Extra keep rules, if ever needed, go in src/main/keepRules/*.keep.
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
             }
         }
     }

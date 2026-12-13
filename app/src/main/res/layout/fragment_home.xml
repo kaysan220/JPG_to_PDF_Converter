@@ -14,10 +14,10 @@
 
         <!-- Decorative: the headline below carries the meaning. -->
         <ImageView
-            android:layout_width="@dimen/home_illustration_size"
-            android:layout_height="@dimen/home_illustration_size"
+            android:layout_width="@dimen/home_logo_width"
+            android:layout_height="@dimen/home_logo_height"
             android:importantForAccessibility="no"
-            android:src="@drawable/ic_launcher_foreground" />
+            android:src="@drawable/img_app_logo" />
 
         <TextView
             android:layout_width="wrap_content"
