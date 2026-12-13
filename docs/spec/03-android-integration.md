@@ -5,6 +5,9 @@
 - **File:** `ActivityResultContracts.OpenMultipleDocuments` dengan MIME `image/jpeg`, `image/png`, `image/webp`.
 - Urutan hasil picker dipertahankan.
 - Coba `takePersistableUriPermission(FLAG_GRANT_READ_URI_PERMISSION)` dalam `try/catch`; jika gagal, akses berlaku selama sesi.
+- **Melepas izin (D42, T9.2):** Android membatasi jumlah izin permanen per aplikasi, jadi izin dilepas lewat kontrak domain `UriPermissionReleaser` (implementasi `ContentUriPermissionReleaser`: `releasePersistableUriPermission` dengan flag baca; `SecurityException` dan `IllegalArgumentException` ditelan). Hanya untuk gambar `isTempFile = false` (URI picker); URI FileProvider kamera/draft tidak pernah disentuh.
+  - Sebuah URI boleh dilepas **hanya jika tidak dipakai** oleh foto lain di sesi sekarang **dan** draft tersimpan (`UriPermissionPolicy.inUse` / `releasable`). Draft menyimpan URI di `draft.json`, jadi foto yang dihapus dari sesi tetapi masih ada di draft tetap dipegang sampai draft diganti atau dihapus.
+  - Titik pelepasan di `SessionViewModel`: hapus foto (setelah Urungkan tidak mungkin lagi), `startNew` (buang proyek, **Buat baru**, setelah **Simpan draft**), draft diganti (**Simpan draft**) atau dihapus, dan impor yang dibuang karena `startNew`. Kegagalan melepas tidak pernah membuat crash.
 - Gambar **tidak disalin**; simpan URI + metadata.
 - Validasi: MIME didukung **dan** `BitmapFactory` dengan `inJustDecodeBounds = true` menghasilkan lebar/tinggi > 0. Jika gagal → `isValid = false`.
 - Pembacaan metadata dijalankan di `Dispatchers.IO`.

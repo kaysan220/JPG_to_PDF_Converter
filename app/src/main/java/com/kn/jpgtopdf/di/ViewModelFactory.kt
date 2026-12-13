@@ -39,7 +39,8 @@ object ViewModelFactory : ViewModelProvider.Factory {
                 tempFiles = appContainer().tempFileRepository,
                 settingsRepository = appContainer().settingsRepository,
                 draftRepository = appContainer().draftRepository,
-                cleanStaleTempFiles = appContainer().claimStartupCleanup()
+                cleanStaleTempFiles = appContainer().claimStartupCleanup(),
+                uriPermissions = appContainer().uriPermissionReleaser
             )
         }
         initializer {

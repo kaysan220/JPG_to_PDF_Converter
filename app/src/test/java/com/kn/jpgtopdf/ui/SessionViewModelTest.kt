@@ -19,6 +19,7 @@ import com.kn.jpgtopdf.domain.repository.DraftRepository
 import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.StoredSettings
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
+import com.kn.jpgtopdf.domain.repository.UriPermissionReleaser
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -1619,6 +1620,238 @@ class SessionViewModelTest {
 
         assertEquals(2, draftRepo.draft!!.images.size)
         assertEquals(0, draftRepo.clearCount)
+    }
+
+    // ---- Releasing persistable URI permissions (T9.2) ----
+
+    private class FakeUriPermissionReleaser : UriPermissionReleaser {
+        val released = mutableListOf<String>()
+        var failWith: RuntimeException? = null
+
+        override suspend fun release(uris: List<String>) {
+            failWith?.let { throw it }
+            released += uris
+        }
+    }
+
+    private val releaser = FakeUriPermissionReleaser()
+
+    private fun permVm() = SessionViewModel(
+        SavedStateHandle(), useCase, tempFiles, settingsRepo, draftRepo, uriPermissions = releaser
+    )
+
+    private fun pickerItem(id: String, uri: String) = sampleItem(id, uri)
+
+    private fun SessionViewModel.removeFinally(id: String) {
+        removeImage(id)
+        confirmRemove(id)
+    }
+
+    @Test
+    fun release_removedPhotoUsedByAnotherPhoto_isNotReleased() = runTest(dispatcher) {
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1", "content://x/1"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.removeFinally(vm.state.value.images[0].id)
+        advanceUntilIdle()
+
+        assertTrue(releaser.released.isEmpty())
+        assertEquals(1, vm.state.value.images.size)
+    }
+
+    @Test
+    fun release_removedPhotoNotInDraft_isReleased() = runTest(dispatcher) {
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.removeFinally(vm.state.value.images[0].id)
+        advanceUntilIdle()
+
+        assertEquals(listOf("content://x/1"), releaser.released)
+    }
+
+    @Test
+    fun release_removedPhoto_waitsForTheUndoWindowToClose() = runTest(dispatcher) {
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1"), isTemp = false)
+        advanceUntilIdle()
+        val id = vm.state.value.images[0].id
+
+        vm.removeImage(id)
+        advanceUntilIdle()
+        assertTrue("Undo is still possible", releaser.released.isEmpty())
+
+        vm.undoRemove(id)
+        advanceUntilIdle()
+        assertTrue(releaser.released.isEmpty())
+        assertEquals(1, vm.state.value.images.size)
+    }
+
+    @Test
+    fun release_removedPhotoStillInSavedDraft_isKeptUntilTheDraftIsReplaced() = runTest(dispatcher) {
+        draftRepo.draft = Draft(listOf(pickerItem("a", "content://x/a"), pickerItem("b", "content://x/b")), PdfSettings())
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.openDraft()
+        advanceUntilIdle()
+
+        vm.removeFinally("b")
+        advanceUntilIdle()
+        assertTrue("The draft still lists it", releaser.released.isEmpty())
+
+        vm.saveDraft() // New draft has only "a": "b" is free now, "a" is still used.
+        advanceUntilIdle()
+
+        assertEquals(listOf("content://x/b"), releaser.released)
+    }
+
+    @Test
+    fun release_draftReplaced_releasesOldUrisNoLongerUsed() = runTest(dispatcher) {
+        draftRepo.draft = Draft(listOf(pickerItem("old", "content://x/old")), PdfSettings())
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/new"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        assertEquals(listOf("content://x/old"), releaser.released)
+        assertEquals(listOf("content://x/new"), draftRepo.draft!!.images.map { it.uri })
+    }
+
+    @Test
+    fun release_draftSaveFails_releasesNothing() = runTest(dispatcher) {
+        draftRepo.draft = Draft(listOf(pickerItem("old", "content://x/old")), PdfSettings())
+        draftRepo.failSave = true
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/new"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        assertTrue(releaser.released.isEmpty())
+        assertEquals(1, vm.state.value.images.size)
+    }
+
+    @Test
+    fun release_savingDraft_doesNotReleaseSessionUrisTheDraftKeeps() = runTest(dispatcher) {
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.saveDraft()
+        advanceUntilIdle()
+
+        assertTrue(releaser.released.isEmpty())
+        assertEquals(2, draftRepo.draft!!.images.size)
+    }
+
+    @Test
+    fun release_discardProject_keepsUrisOfTheSavedDraft_releasesTheRest() = runTest(dispatcher) {
+        draftRepo.draft = Draft(listOf(pickerItem("a", "content://x/a")), PdfSettings())
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/a", "content://x/other"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.discardProject() // Not from the draft: the draft stays.
+        advanceUntilIdle()
+
+        assertEquals(listOf("content://x/other"), releaser.released)
+    }
+
+    @Test
+    fun release_discardProjectOpenedFromDraft_releasesEverythingTheDraftHeld() = runTest(dispatcher) {
+        draftRepo.draft = Draft(listOf(pickerItem("a", "content://x/a"), pickerItem("b", "content://x/b")), PdfSettings())
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.openDraft()
+        advanceUntilIdle()
+        vm.removeFinally("b") // Still in the draft: kept for now.
+        advanceUntilIdle()
+
+        vm.discardProject()
+        advanceUntilIdle()
+
+        assertEquals(setOf("content://x/a", "content://x/b"), releaser.released.toSet())
+        assertEquals(2, releaser.released.size)
+        assertNull(draftRepo.draft)
+    }
+
+    @Test
+    fun release_startNewAndClearDraft_releasesSessionAndDraftUris() = runTest(dispatcher) {
+        draftRepo.draft = Draft(listOf(pickerItem("d", "content://x/d")), PdfSettings())
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/s"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.startNewAndClearDraft()
+        advanceUntilIdle()
+
+        assertEquals(setOf("content://x/s", "content://x/d"), releaser.released.toSet())
+    }
+
+    @Test
+    fun release_discardWithPendingUndo_releasesTheRemovedPhotoToo() = runTest(dispatcher) {
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+        vm.removeImage(vm.state.value.images[0].id) // Undo window still open.
+
+        vm.discardProject()
+        advanceUntilIdle()
+
+        assertEquals(setOf("content://x/1", "content://x/2"), releaser.released.toSet())
+    }
+
+    @Test
+    fun release_tempFiles_areNeverReleased() = runTest(dispatcher) {
+        val vm = permVm()
+        advanceUntilIdle()
+        tempFiles.files[cameraUri] = 500L
+        vm.addImages(listOf(cameraUri), isTemp = true)
+        advanceUntilIdle()
+        val id = vm.state.value.images[0].id
+
+        vm.removeFinally(id)
+        advanceUntilIdle()
+        vm.addImages(listOf("content://app.fileprovider/camera/IMG_b.jpg"), isTemp = true)
+        advanceUntilIdle()
+        vm.discardProject()
+        advanceUntilIdle()
+
+        assertTrue(releaser.released.isEmpty())
+    }
+
+    @Test
+    fun release_failure_doesNotCrashOrBlockTheSession() = runTest(dispatcher) {
+        releaser.failWith = IllegalStateException("boom")
+        val vm = permVm()
+        advanceUntilIdle()
+        vm.addImages(listOf("content://x/1", "content://x/2"), isTemp = false)
+        advanceUntilIdle()
+
+        vm.removeFinally(vm.state.value.images[0].id)
+        advanceUntilIdle()
+        vm.discardProject()
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.images.isEmpty())
+        // The ViewModel still works after the failed release.
+        vm.addImages(listOf("content://x/3"), isTemp = false)
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.images.size)
     }
 
     private companion object {

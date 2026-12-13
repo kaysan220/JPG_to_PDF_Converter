@@ -14,6 +14,7 @@ import com.kn.jpgtopdf.data.repository.ImageRepositoryImpl
 import com.kn.jpgtopdf.data.repository.PdfRepositoryImpl
 import com.kn.jpgtopdf.data.repository.SettingsRepositoryImpl
 import com.kn.jpgtopdf.data.storage.DocumentSaver
+import com.kn.jpgtopdf.data.storage.ContentUriPermissionReleaser
 import com.kn.jpgtopdf.data.storage.TempFileManager
 import com.kn.jpgtopdf.data.storage.ZipWriter
 import com.kn.jpgtopdf.domain.repository.DraftRepository
@@ -22,6 +23,7 @@ import com.kn.jpgtopdf.domain.repository.ImageRepository
 import com.kn.jpgtopdf.domain.repository.PdfRepository
 import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
+import com.kn.jpgtopdf.domain.repository.UriPermissionReleaser
 import com.kn.jpgtopdf.domain.usecase.CalculatePageLayoutUseCase
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -86,6 +88,10 @@ class AppContainer(context: Context) {
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepositoryImpl(SettingsDataStore(appContext))
+    }
+
+    val uriPermissionReleaser: UriPermissionReleaser by lazy {
+        ContentUriPermissionReleaser(appContext.contentResolver, dispatchers)
     }
 
     // filesDir/draft/draft.json; its photos are in filesDir/draft/photos (TempFileManager).

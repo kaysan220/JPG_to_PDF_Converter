@@ -22,10 +22,14 @@ import com.kn.jpgtopdf.domain.model.Quality
 import com.kn.jpgtopdf.domain.model.SavedExport
 import com.kn.jpgtopdf.domain.model.SettingsValidator
 import com.kn.jpgtopdf.domain.repository.DraftRepository
+import com.kn.jpgtopdf.domain.model.UriPermissionPolicy
 import com.kn.jpgtopdf.domain.repository.NoDraftRepository
+import com.kn.jpgtopdf.domain.repository.NoUriPermissionReleaser
+import com.kn.jpgtopdf.domain.repository.UriPermissionReleaser
 import com.kn.jpgtopdf.domain.repository.SettingsRepository
 import com.kn.jpgtopdf.domain.repository.TempFileRepository
 import com.kn.jpgtopdf.domain.usecase.LoadImagesUseCase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -91,7 +95,8 @@ class SessionViewModel(
     private val tempFiles: TempFileRepository,
     private val settingsRepository: SettingsRepository,
     private val draftRepository: DraftRepository = NoDraftRepository,
-    private val cleanStaleTempFiles: Boolean = true
+    private val cleanStaleTempFiles: Boolean = true,
+    private val uriPermissions: UriPermissionReleaser = NoUriPermissionReleaser
 ) : ViewModel() {
 
     private val _viewMode = MutableStateFlow(
@@ -295,6 +300,7 @@ class SessionViewModel(
                 } else {
                     // Started before startNew: the images do not belong to the new session.
                     items.filter { it.isTempFile }.forEach { tempFiles.deleteFile(it.uri) }
+                    releaseUnusedLater(items)
                 }
             } finally {
                 finishLoad()
@@ -548,6 +554,9 @@ class SessionViewModel(
      * dropped when they finish, and a pending undo or camera capture is discarded.
      */
     fun startNew() {
+        // Picker URIs of this project (including a removal that could still be undone) lose
+        // their permission unless the saved draft still lists them.
+        releaseUnusedLater(_state.value.images + listOfNotNull(lastRemoved?.item))
         sessionGeneration++
         addedWhileLoading = 0
         lastRemoved = null
@@ -581,9 +590,37 @@ class SessionViewModel(
 
     private fun clearSavedDraft() {
         viewModelScope.launch {
+            val oldDraftImages = draftRepository.load()?.images.orEmpty()
             draftRepository.clear()
             tempFiles.deleteDraftPhotosExcept(emptySet())
             _draftCount.value = 0
+            // Nothing in a draft any more: its picker URIs are free unless the session uses them.
+            releaseIfUnused(oldDraftImages, draftImages = emptyList())
+        }
+    }
+
+    /** Launches [releaseIfUnused] for [candidates] against the draft as it is saved. */
+    private fun releaseUnusedLater(candidates: List<ImageItem>) {
+        if (candidates.none { !it.isTempFile }) return
+        viewModelScope.launch {
+            releaseIfUnused(candidates, draftRepository.load()?.images.orEmpty())
+        }
+    }
+
+    /**
+     * Releases the picker permission of those [candidates] that neither the session (as it is
+     * now) nor the draft ([draftImages]) lists. Temp files are never touched.
+     */
+    private suspend fun releaseIfUnused(candidates: List<ImageItem>, draftImages: List<ImageItem>) {
+        val inUse = UriPermissionPolicy.inUse(_state.value.images, draftImages)
+        val uris = UriPermissionPolicy.releasable(candidates, inUse)
+        if (uris.isEmpty()) return
+        try {
+            uriPermissions.release(uris)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: RuntimeException) {
+            // Releasing is housekeeping: a failure must never crash the app or block the caller.
         }
     }
 
@@ -603,6 +640,7 @@ class SessionViewModel(
             // Copies made by this call only: the only ones to remove if it fails.
             val copies = mutableListOf<String>()
             try {
+                val replacedDraftImages = draftRepository.load()?.images.orEmpty()
                 val stored = images.map { image ->
                     if (!image.isTempFile) return@map image
                     val uri = tempFiles.copyToDraft(image.uri)
@@ -622,6 +660,8 @@ class SessionViewModel(
                 // Photos of the replaced draft that this one no longer uses.
                 tempFiles.deleteDraftPhotosExcept(stored.filter { it.isTempFile }.map { it.uri }.toSet())
                 startNew()
+                // Picker URIs of the replaced draft that the new draft no longer lists.
+                releaseIfUnused(replacedDraftImages, stored)
                 _draftCount.value = stored.size
                 _draftSavedNotice.value = true
                 _events.trySend(SessionEvent.DraftSaved)
@@ -657,11 +697,13 @@ class SessionViewModel(
     private fun finalizeRemoval() {
         val removed = lastRemoved ?: return
         lastRemoved = null
-        if (removed.item.isTempFile) {
-            val uri = removed.item.uri
-            viewModelScope.launch {
-                val usedByDraft = draftRepository.load()?.images?.any { it.uri == uri } == true
-                if (!usedByDraft) tempFiles.deleteFile(uri)
+        val item = removed.item
+        viewModelScope.launch {
+            val draftImages = draftRepository.load()?.images.orEmpty()
+            if (item.isTempFile) {
+                if (draftImages.none { it.uri == item.uri }) tempFiles.deleteFile(item.uri)
+            } else {
+                releaseIfUnused(listOf(item), draftImages)
             }
         }
     }

@@ -2,7 +2,7 @@
 
 Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` · `✅ selesai` · `⛔ terblokir`
 
-**Task berikutnya:** tidak ada; semua task M0–M8 dan M7 selesai. Rilis ke Play Store masih butuh keystore rilis dari pengguna.
+**Task berikutnya:** T9.3 (M9 Security Hardening), bila diminta pengguna. Semua task M0–M8 dan M7 selesai. Rilis ke Play Store masih butuh keystore rilis dari pengguna.
 
 **Urutan resmi M8** (disetujui pengguna 2026-12-06; tabel task di bawah mengikuti urutan ini, nomor T8.x bukan urutan kerja; detail di `milestones/M8-revisi.md`):
 `T8.2 → T8.1 → T8.3 → T8.4 → T8.5 → T8.8 → T8.6 → T8.7 → T8.9 → T8.10 → T8.11 → T8.12 → T8.13 → T8.14 → T8.15`
@@ -19,6 +19,7 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | M6 — Penyempurnaan UI | ✅ |
 | M8 — Revisi Pengguna (dikerjakan sebelum M7, setelah T6.3) | ✅ |
 | M7 — Pengujian Akhir | ✅ |
+| M9 — Security Hardening (`milestones/M9-security.md`) | 🔄 T9.1–T9.2 ✅; T9.3–T9.5 ⬜ |
 
 ## Daftar task
 | Task | Judul | Status |
@@ -79,9 +80,41 @@ Perbarui file ini di akhir setiap task. Status: `⬜ belum` · `🔄 berjalan` �
 | T7.2 | Uji memori & performa | ✅ |
 | T7.3 | Release build | ✅ |
 | T7.4 | Dokumentasi | ✅ |
+| T9.1 | Draft tidak ikut backup & transfer perangkat | ✅ |
+| T9.2 | Lepas izin URI permanen | ✅ |
+| T9.3 | Validasi nama folder & canonical path | ⬜ |
+| T9.4 | Batas input gambar | ⬜ |
+| T9.5 | Update Gradle Wrapper | ⬜ |
 
 ## Log
 Tambahkan entri baru di paling atas.
+
+### T9.2 — Lepas izin URI permanen — ✅ 2026-12-13
+- Masalah: `ImageSourceLauncher` memanggil `takePersistableUriPermission` untuk gambar Galeri/File, tetapi tidak ada `releasePersistableUriPermission`. Android membatasi izin permanen per aplikasi; error pemanggilan berikutnya ditelan. Terbukti nyata: emulator uji sudah menyimpan puluhan izin sisa dari sesi-sesi lama (`T72/*`, `l.png`, dst.).
+- Perubahan (D42):
+  - Domain: `repository/UriPermissionReleaser` (+ `NoUriPermissionReleaser`), `model/UriPermissionPolicy` (`inUse(session, draft)`, `releasable(candidates, inUse)`; Kotlin murni).
+  - Data: `data/storage/ContentUriPermissionReleaser` (`releasePersistableUriPermission` flag baca, di IO; `SecurityException` dan `IllegalArgumentException` ditelan). Didaftarkan di `AppContainer.uriPermissionReleaser` dan `ViewModelFactory`.
+  - `SessionViewModel` (parameter konstruktor baru `uriPermissions`, default `NoUriPermissionReleaser`; test lama tidak berubah): pelepasan hanya untuk `isTempFile = false`, hanya jika URI tidak ada di sesi sekarang **dan** tidak ada di draft tersimpan. Titik: `finalizeRemoval` (hapus foto, setelah Urungkan tidak mungkin), `startNew` (buang proyek, **Buat baru**, setelah **Simpan draft**; termasuk foto yang menunggu Urungkan), `saveDraft` (URI draft lama yang tidak ada di draft baru), `clearSavedDraft` (draft dihapus), dan impor yang dibuang karena `startNew`. Pelepasan dibungkus `try/catch(RuntimeException)` (kecuali `CancellationException`): housekeeping tidak boleh menjatuhkan aplikasi.
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL: 425 test, 0 gagal, 0 dilewati (407 lama + 18 baru: `UriPermissionPolicyTest` 5, `SessionViewModelTest` +13 dengan `FakeUriPermissionReleaser`: URI dipakai ganda tidak dilepas, foto dihapus tidak di draft dilepas, tunggu jendela Urungkan, foto masih di draft dipertahankan sampai draft diganti, draft diganti melepas URI lama yang tak dipakai, simpan draft gagal tidak melepas apa pun, simpan draft tidak melepas URI yang dibawa draft baru, buang proyek menjaga URI draft, buang proyek dari draft melepas semua, Buat baru melepas sesi + draft, buang dengan Urungkan tertunda, URI temp tidak pernah dilepas, kegagalan melepas tidak crash).
+- **Uji manual di emulator** (Medium_Phone API 37, 3 JPEG uji `t92_1..3.jpg` lewat picker File; izin dibaca dengan `dumpsys activity permissions com.kn.jpgtopdf`):
+  1. Impor 3 foto dari File → 3 izin `persisted=0x1` ✅.
+  2. **Simpan draft** → `force-stop` → buka → "Draft (3 foto)" → Kelola 3 gambar; 3 izin masih ada ✅.
+  3. Dari draft, hapus foto 2 → izin foto 2 **tetap ada** (draft masih memuatnya) ✅.
+  4. **Simpan draft** ulang (foto 1 dan 3) → izin foto 2 **dilepas**, izin 1 dan 3 tetap ✅ → `force-stop` → "Draft (2 foto)" → Kelola menampilkan foto 1 (merah) dan 3 (biru) ✅.
+  5. Dari draft: Back → **Ya (hapus)** → draft dihapus, semua izin `t92` dilepas (0 tersisa) ✅.
+  - `logcat -b crash` tanpa entri aplikasi. File uji di emulator dan `%TEMP%` dihapus; emulator yang saya jalankan dimatikan (`adb emu kill`).
+- **Tidak diuji:** `ContentUriPermissionReleaser` lewat unit test (tanpa library mock/Robolectric, dependency baru dilarang; hanya diuji manual di atas), Galeri/Photo Picker (hanya File), jalur impor dibuang saat `startNew`, dan API < 37. Izin sisa dari build lama (sebelum T9.2) tidak dibersihkan otomatis; hanya izin baru yang dikelola.
+- Batas yang diketahui: pelepasan berjalan async; bila pengguna memilih ulang URI yang sama di jendela milidetik yang sama, izin bisa terlepas padahal dipakai. Picker memberi izin baru tiap pemilihan, jadi risikonya kecil dan tidak diatasi.
+- File diubah: baru `domain/repository/UriPermissionReleaser.kt`, `domain/model/UriPermissionPolicy.kt`, `data/storage/ContentUriPermissionReleaser.kt`, `test/.../UriPermissionPolicyTest.kt`; ubah `ui/SessionViewModel.kt`, `di/AppContainer.kt`, `di/ViewModelFactory.kt`, `SessionViewModelTest.kt`; dokumen `docs/DECISIONS.md` (D42), `docs/spec/03-android-integration.md` §1, `docs/PROGRESS.md`. Logika PDF, editor, ekspor, dan `ImageSourceLauncher` tidak diubah.
+
+### T9.1 — Draft tidak ikut backup & transfer perangkat — ✅ 2026-12-13
+- Task pertama milestone baru M9 (`milestones/M9-security.md`, T9.1–T9.5; hanya T9.1 yang dikerjakan).
+- Masalah: `allowBackup="true"` dengan aturan template kosong, sehingga `filesDir/draft/` (foto kamera milik draft, `TempFileManager.DRAFT_PHOTOS_PATH`) ikut Auto Backup ke akun Google pengguna.
+- Perubahan: `backup_rules.xml` (API ≤ 30) dan `data_extraction_rules.xml` (API 31+, di `cloud-backup` **dan** `device-transfer`) kini `<exclude domain="file" path="draft" />`; komentar template dihapus. `allowBackup`, kode Kotlin, dan fitur lain tidak diubah. Keputusan: D41.
+- Konsekuensi (D41): draft berisi foto kamera tidak ikut pindah ke HP baru. `cache/` (foto kamera sesi aktif, PDF ekspor) memang tidak pernah dicadangkan.
+- Build: `assembleDebug` ✅ BUILD SUCCESSFUL. `testDebugUnitTest` ✅ BUILD SUCCESSFUL, tetapi task **UP-TO-DATE** (tidak ada kode Kotlin yang berubah; hasil 407 test, 0 gagal dari T7.3 tidak dijalankan ulang). `lintDebug` ✅ BUILD SUCCESSFUL: tidak ada temuan terkait backup/`DataExtractionRules`/`FullBackupContent` (0 kecocokan di laporan SARIF). Temuan lint lain (PluralsCandidate, UseKtx, Overdraw, dll.) sudah ada sebelumnya dan tidak disentuh.
+- **Belum diuji:** pencadangan/pemulihan sungguhan (mis. `bmgr` atau `adb shell bmgr backupnow` di emulator dengan akun Google) dan `adb shell dumpsys backup`; yang terbukti hanya build + lint valid terhadap skema XML.
+- File diubah: `res/xml/backup_rules.xml`, `res/xml/data_extraction_rules.xml`, `docs/milestones/M9-security.md` (baru), `docs/DECISIONS.md` (D41), `docs/PROGRESS.md`.
 
 ### T7.4 — Dokumentasi — ✅ 2026-12-13
 - Task baru (diminta pengguna), ditambahkan ke `milestones/M7-final.md`.
