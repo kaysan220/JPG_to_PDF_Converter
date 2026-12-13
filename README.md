@@ -74,3 +74,7 @@ docs/                 spesifikasi, milestone, progres, keputusan
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Riwayat keputusan & alasannya |
 | [`docs/PROGRESS.md`](docs/PROGRESS.md) | Status dan log setiap task |
 | [`AGENTS.md`](AGENTS.md) | Aturan kerja untuk asisten AI |
+
+## Unduh
+
+Link tautan aplikasi (APK Android): <https://bit.ly/JPG_to_PDF_Converter>
